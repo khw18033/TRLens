@@ -1,0 +1,13 @@
+# Python and OS by-products
+__pycache__/
+*.pyc
+.pytest_cache/
+*:Zone.Identifier
+
+# Local environment, settings and data: never commit
+/web/.venv/
+/web/config.json
+/web/data/
+/local-reports/
+/test-results/
+.env

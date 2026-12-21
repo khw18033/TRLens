@@ -1,0 +1,18 @@
+{
+  "job_id": "000000000000000000000000000000a5",
+  "status": "error",
+  "documents": [
+    {
+      "document_id": "coating-note",
+      "title": "Self-cleaning lens coating: idea note",
+      "url": "/stage2/v1/jobs/000000000000000000000000000000a5/documents/coating-note"
+    }
+  ],
+  "result": null,
+  "error": {
+    "code": "SERVICE_INTERRUPTED",
+    "message": "The assessment service stopped before it finished.",
+    "retryable": true
+  },
+  "service_version": "sample"
+}

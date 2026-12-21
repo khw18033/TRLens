@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Licenses | TRLens</title>
+<!-- Offline: every file is served by the local backend. No CDN, web fonts or external requests. -->
+<link rel="stylesheet" href="/static/css/app.css">
+<link rel="icon" href="data:,">  <!-- no favicon request -->
+</head>
+<body>
+<!-- GET /licenses serves this file with the backend's two values put in, HTML-escaped:
+     license_text = web/LICENSE, notices_text = web/THIRD_PARTY_NOTICES.md, "" when a file is missing.
+     The main screen shows this in a dialog: static/js/info.js reads <main id="content">, drops the h1 (the dialog has its title)
+     and shows one language (data-l). Opened directly, the page shows every language. -->
+<main class="info-page info-body" id="content">
+  <h1><span data-l="en">Licenses</span> <span data-l="ko">/ 라이선스</span> <span data-l="fil">/ Mga lisensya</span> <span data-l="hi">/ लाइसेंस</span></h1>
+  <p class="lead" data-l="en">TRLens is released under the MIT License. The texts below are the project's own files, shown as they are.</p>
+  <p class="lead" data-l="ko">TRLens는 MIT 라이선스로 배포합니다. 아래는 프로젝트의 원문 파일을 그대로 보여 줍니다.</p>
+  <p class="lead" data-l="fil">Inilalabas ang TRLens sa ilalim ng MIT License. Ang mga teksto sa ibaba ay ang sariling mga file ng proyekto, ipinapakita nang buo.</p>
+  <p class="lead" data-l="hi">TRLens MIT लाइसेंस के तहत जारी किया गया है। नीचे के टेक्स्ट प्रोजेक्ट की अपनी फ़ाइलें हैं, जैसी हैं वैसी दिखाई गई हैं।</p>
+  <h3><span data-l="en">TRLens license</span> <span data-l="ko">TRLens 라이선스</span> <span data-l="fil">Lisensya ng TRLens</span> <span data-l="hi">TRLens लाइसेंस</span> <code>LICENSE</code></h3>
+  <pre class="licfile" tabindex="0" aria-label="LICENSE" data-file>{{ license_text }}</pre>
+  <h3><span data-l="en">Third-party notices</span> <span data-l="ko">외부 구성요소 고지</span> <span data-l="fil">Mga paunawa ng third-party</span> <span data-l="hi">तृतीय-पक्ष सूचनाएँ</span> <code>THIRD_PARTY_NOTICES.md</code></h3>
+  <pre class="licfile" tabindex="0" aria-label="THIRD_PARTY_NOTICES.md" data-file>{{ notices_text }}</pre>
+  <h3><span data-l="en">Included in the screen</span> <span data-l="ko">화면에 포함된 구성요소</span> <span data-l="fil">Kasama sa screen</span> <span data-l="hi">स्क्रीन में शामिल</span></h3>
+  <p data-l="en">The screen ships one library: PDF.js 6.5.438 (Apache License 2.0), which draws the PDF pages. Its license is served with it: <a href="/static/vendor/pdfjs/LICENSE" target="_blank">PDF.js license</a>.</p>
+  <p data-l="ko">화면에는 PDF 페이지를 그리는 라이브러리 하나가 들어 있습니다: PDF.js 6.5.438(Apache License 2.0). 라이선스 파일도 함께 제공합니다: <a href="/static/vendor/pdfjs/LICENSE" target="_blank">PDF.js 라이선스</a>.</p>
+  <p data-l="fil">Isang library lamang ang kasama sa screen: PDF.js 6.5.438 (Apache License 2.0), na gumuguhit ng mga pahina ng PDF. Kasama rin ang lisensya nito: <a href="/static/vendor/pdfjs/LICENSE" target="_blank">lisensya ng PDF.js</a>.</p>
+  <p data-l="hi">स्क्रीन में एक ही लाइब्रेरी शामिल है: PDF.js 6.5.438 (Apache License 2.0), जो PDF पृष्ठ बनाती है। उसका लाइसेंस भी साथ दिया गया है: <a href="/static/vendor/pdfjs/LICENSE" target="_blank">PDF.js लाइसेंस</a>.</p>
+
+</main>
+</body>
+</html>

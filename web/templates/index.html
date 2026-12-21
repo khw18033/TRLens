@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TRLens | TRL Assessment</title>
+<!-- Every file is served by the local TRLens server. No CDN, web fonts or external requests; the assessment
+     gateway (gateway contract) is the only remote service, called for sign-in, jobs and PDFs. -->
+<link rel="stylesheet" href="/static/css/app.css">
+<link rel="icon" href="data:,">  <!-- no favicon request -->
+<script type="module" src="/static/js/main.js"></script>
+</head>
+<body>
+
+<!-- ======================= TOP BAR ======================= -->
+<header class="topbar fb-ui">
+  <div class="in">
+    <div class="logo">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#1765c7"/><circle cx="14" cy="14" r="7" stroke="#fff" stroke-width="2.4" fill="none"/><path d="M19.2 19.2l5.3 5.3M11.2 16.6v-2M14 16.6v-3.6M16.8 16.6v-5.2" stroke="#fff" stroke-width="2.2" stroke-linecap="round" fill="none"/></svg>
+      <span>TRLens <small>/ Technology Readiness</small></span>
+    </div>
+    <span class="mode"><span class="databadge sample" id="dataBadge" hidden></span> <span id="modeName"></span></span>
+    <div class="spacer"></div>
+    <button type="button" class="toplink" data-dlg="aboutDlg" data-i18n="nav.about">About</button>
+    <button type="button" class="toplink" data-dlg="licDlg" data-i18n="nav.licenses">Licenses</button>
+    <button type="button" class="tbtn" id="notesBtn" disabled>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h16v12H8l-4 4z"/></svg>
+      <span class="lb" data-i18n="fb.notes">Notes</span><span class="cnt" id="notesCnt">0</span>
+    </button>
+    <!-- language: one button with the current language; the list opens below it (main.js) -->
+    <div class="lang" id="langMenu">
+      <button type="button" class="lang-btn" id="langBtn" aria-haspopup="true" aria-expanded="false" aria-controls="langList" aria-label="Language" data-i18n-aria="a.lang">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z"/></svg>
+        <span id="langCur">English</span>
+        <svg class="caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+      </button>
+      <div class="lang-list" id="langList" role="group" aria-label="Language" data-i18n-aria="a.lang" hidden>
+        <button type="button" data-lang="en" lang="en" aria-pressed="true">English</button>
+        <button type="button" data-lang="ko" lang="ko" aria-pressed="false">한국어</button>
+        <button type="button" data-lang="fil" lang="fil" aria-pressed="false">Filipino</button>
+        <button type="button" data-lang="hi" lang="hi" aria-pressed="false">हिन्दी</button>
+      </div>
+    </div>
+    <!-- developer: opens TTO mode after the officer PIN; TTO mode: shows the mode and goes back (role.js) -->
+    <button type="button" class="rolebtn" id="roleBtn" aria-pressed="false">TTO officer</button>
+  </div>
+</header>
+
+<!-- feedback mode bar -->
+<div class="fbbar fb-ui" id="fbBar" hidden>
+  <div class="in">
+    <b data-i18n="fb.mode">Feedback mode</b>
+    <span data-i18n="fb.hint">Click a result, criterion, rationale or quotation to attach a note, or drag an area on a PDF page.</span>
+    <button type="button" class="btn sm" id="fbExit" data-i18n="fb.exit">Exit</button>
+    <button type="button" class="btn sm primary" id="fbDone" data-i18n="fb.done">Done</button>
+  </div>
+</div>
+
+<!-- TTO review progress (tto.js): stays under the top bar while an assessment is reviewed -->
+<div class="ttobar fb-ui" id="ttoBar" role="region" aria-label="Review progress" data-i18n-aria="tb.aria" hidden></div>
+
+<div class="page">
+<main>
+  <!-- ======================= TITLE ======================= -->
+  <section class="hero">
+    <h1 data-i18n="hero.title">Technology Readiness Level Assessment</h1>
+    <p class="hero-role" id="heroRole"><span class="for-tto" data-i18n="hero.tto">TTO officer: open an assessment, verify each piece of evidence against the PDF page, and record your own judgement. The reviewed report is saved automatically.</span></p>
+  </section>
+
+  <!-- ======================= 1. UPLOAD ======================= -->
+  <!-- shown while the local TRLens server does not answer -->
+  <div class="sys-note" id="sysNote" role="status" aria-live="polite" hidden></div>
+
+  <section class="step active" id="stepUpload" aria-labelledby="h-upload">
+    <div class="step-no">1</div>
+    <h2 id="h-upload" data-i18n="up.title">Upload PDF</h2>
+    <p class="notes-h live-only" data-i18n="up.rules">Submission requirements</p>
+    <ul class="notes live-only">
+      <li data-i18n="up.r1">File type: PDF with text</li>
+      <li data-i18n="up.r2">Language: English</li>
+      <li data-i18n="up.r3">File size: up to 50 MB per file</li>
+      <li data-i18n="up.r4">Number of files: up to 10 assessed separately, or up to 3 together with 300 pages in total</li>
+      <li data-i18n="up.r5">Not accepted: encrypted or damaged files</li>
+    </ul>
+    <p class="notes sample-only" data-i18n="src.sampleNote">Fictional examples made for this project. Results and reports are labelled Sample data.</p>
+    <div class="card">
+      <div class="live-only">
+      <!-- the assessment gateway (session.js): reachable or not; requests go without sign-in -->
+      <div id="session" class="session"></div>
+      <div class="drop" id="drop">
+        <input type="file" id="file" accept=".pdf,application/pdf" multiple hidden>
+        <button type="button" class="pick" id="pickBtn">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M12 18v-6M9 15l3-3 3 3"/></svg>
+          <span id="pickLabel" data-i18n="up.btn">Select PDF file</span>
+        </button>
+        <div class="hint" data-i18n="up.drag">or drag and drop PDF files here</div>
+        <div class="pick-msg" id="pickMsg" role="alert" aria-live="assertive"></div>
+      </div>
+      <ul class="queue" id="draftList" aria-label="Documents of this case" data-i18n-aria="a.draft"></ul>
+      <p class="small muted order-note" data-i18n="up.order">The order of the files is the order sent to the gateway.</p>
+      <!-- two or more PDFs: one assessment per PDF (default) or one assessment of up to 3 PDFs (upload.js) -->
+      <fieldset class="batch" id="batchBox" hidden></fieldset>
+      <div class="start-row">
+        <span class="muted limits" id="startHint"></span>
+        <button type="button" class="btn primary" id="startBtn" disabled>
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
+          <span id="startLabel" data-i18n="up.start">Start assessment</span>
+        </button>
+      </div>
+      <p class="start-warn" id="startWarn" role="status" aria-live="polite" hidden></p>
+      </div>
+      <!-- sample mode only (scripts/start_sample.sh): sample jobs, labelled Sample data (queue.js) -->
+      <div class="sample-row sample-only"><span class="smp-h" data-i18n="smp.title">Sample data</span>
+        <select id="sampleSel" aria-label="Sample data" data-i18n-aria="smp.aria"></select>
+        <button type="button" class="btn sm" id="sampleOpen" data-i18n="smp.open">Open sample</button></div>
+      <div class="q-h"><span id="qTitle">Assessments</span>
+        <button type="button" class="btn sm q-toggle" id="qToggle" aria-expanded="false" aria-controls="queue">Show</button>
+        <span class="tto-tools" id="ttoTools" hidden>
+          <select id="fltReview" aria-label="Review" data-i18n-aria="flt.review">
+            <option value="all" data-i18n="flt.all">All</option><option value="todo" data-i18n="flt.todo">To review</option>
+            <option value="in_progress" data-i18n="rv.state.in_progress">In review</option><option value="done" data-i18n="rv.state.done">Review done</option></select>
+          <select id="fltBy" aria-label="Uploaded by" data-i18n-aria="flt.by">
+            <option value="all" data-i18n="flt.allBy">Everyone</option><option value="developer" data-i18n="by.developer">Developer</option>
+            <option value="tto" data-i18n="by.tto">TTO officer</option></select>
+        </span></div>
+      <ul class="queue" id="queue" aria-label="Assessment queue" data-i18n-aria="q.title"></ul>
+      <p class="q-note" id="qNote" role="status" aria-live="polite" hidden></p>
+    </div>
+  </section>
+
+  <!-- ======================= 2. RESULT + EVIDENCE ======================= -->
+  <section class="step" id="stepResult" aria-labelledby="h-result">
+    <div class="step-no">2</div>
+    <h2 id="h-result"><span id="hRes">TRL analysis result</span></h2>
+    <div class="card">
+      <div class="result" id="result" aria-live="polite"></div>
+      <!-- TTO: what each PDF is and where the assessment cites it (tto.js) -->
+      <section class="docsum" id="docSum" aria-label="Document summary" data-i18n-aria="ds.title" hidden></section>
+      <!-- TTO: how to give feedback on the result (feedback.js) -->
+      <div class="fb-howto fb-ui" id="fbHowto" hidden></div>
+      <section class="review" id="review" aria-label="TTO review" hidden></section>
+      <div id="evidence"></div>
+    </div>
+  </section>
+
+  <!-- ======================= 3. ACTIONS ======================= -->
+  <section class="step" id="stepActions" aria-labelledby="h-act">
+    <div class="step-no">3</div>
+    <h2 id="h-act" data-i18n="act.title">Reports and actions</h2>
+    <div class="card">
+      <div class="act3">
+        <button type="button" class="btn" id="actCriteria">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
+          <span data-i18n="act.criteria">View TRL criteria</span></button>
+        <button type="button" class="btn primary" id="actDownload" disabled>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>
+          <span data-i18n="act.download">Print report (PDF)</span></button>
+        <button type="button" class="btn" id="actFeedback" disabled>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h16v12H8l-4 4z"/><path d="M8 9h8M8 12h5"/></svg>
+          <span data-i18n="act.feedback">Give feedback on the result</span></button>
+      </div>
+      <div id="reportList" class="report-list"></div>
+      <p class="act-note" data-i18n="act.note">Reports never ask for a new assessment. TTO input is stored apart from the result.</p>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <span>TRLens | Independent project, not an official APCTT or UN service</span>
+  <button type="button" class="linkbtn" data-dlg="aboutDlg" data-i18n="nav.about">About</button>
+  <button type="button" class="linkbtn" data-dlg="licDlg" data-i18n="nav.licenses">Licenses</button>
+  <span>MIT License | v0.1</span>
+</footer>
+</div>
+
+<!-- ======================= FEEDBACK PANEL ======================= -->
+<aside class="fb-panel fb-ui" id="fbPanel" aria-label="TTO feedback" data-i18n-aria="a.fbPanel"></aside>
+
+<!-- ======================= VIEWER ======================= -->
+<dialog class="viewer" id="viewer" aria-labelledby="v-title">
+  <div class="v-wrap">
+    <div class="d-head">
+      <h2 id="v-title" data-i18n="v.title">Evidence report</h2>
+      <label class="incl" title="Reviewer notes" data-i18n-title="rep.notes"><input type="checkbox" id="inclNotes" checked><span class="lb" data-i18n="rep.incl">Include reviewer notes</span><span class="cnt-inline" id="inclCnt"></span></label>
+      <button type="button" class="btn sm" id="vDownload">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>
+        <span data-i18n="btn.downloadShort">Download PDF</span>
+      </button>
+      <button type="button" class="iconbtn" id="vClose" aria-label="Close" data-i18n-aria="a.close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div>
+    <div class="v-tabs" role="tablist">
+      <button type="button" role="tab" data-tab="report" aria-selected="true" data-i18n="v.tabReport">Report</button>
+      <button type="button" role="tab" data-tab="page" aria-selected="false" data-i18n="v.tabPage">Original page</button>
+    </div>
+    <div class="v-body" id="vBody" data-tab="report">
+      <div class="v-report"><div class="rep" id="vReport"></div></div>
+      <div class="v-pdf">
+        <div class="v-pdfbar">
+          <select id="pgDoc" aria-label="Document" data-i18n-aria="a.doc" hidden></select>
+          <button type="button" class="iconbtn" id="pgPrev" aria-label="Previous page" data-i18n-aria="a.prev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
+          <span class="pgn" id="pgNo"></span>
+          <button type="button" class="iconbtn" id="pgNext" aria-label="Next page" data-i18n-aria="a.next"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+          <button type="button" class="iconbtn" id="zOut" aria-label="Zoom out" data-i18n-aria="a.zoomOut"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 12h12"/></svg></button>
+          <button type="button" class="iconbtn" id="zIn" aria-label="Zoom in" data-i18n-aria="a.zoomIn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 6v12M6 12h12"/></svg></button>
+          <span class="srcn" id="pgSrc"></span>
+        </div>
+        <div class="v-page" id="vPage"></div>
+      </div>
+    </div>
+  </div>
+</dialog>
+
+<!-- ======================= CRITERIA TABLE ======================= -->
+<dialog class="crit-dlg" id="critDlg" aria-labelledby="c-title">
+  <div class="d-head">
+    <h2 id="c-title" data-i18n="ct.title">TRL criteria</h2>
+    <button type="button" class="iconbtn" id="cClose" aria-label="Close" data-i18n-aria="a.close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  </div>
+  <div class="crit-body" id="critBody"></div>
+</dialog>
+
+<!-- ======================= ABOUT ======================= -->
+<!-- The text is templates/about.html (GET /about) and templates/licenses.html (GET /licenses), read by info.js on first open. -->
+<dialog class="crit-dlg info-dlg" id="aboutDlg" aria-labelledby="a-title">
+  <div class="d-head">
+    <h2 id="a-title"><span data-l="en">About TRLens</span><span data-l="ko" hidden>TRLens 소개</span><span data-l="fil" hidden>Tungkol sa TRLens</span><span data-l="hi" hidden>TRLens का परिचय</span></h2>
+    <button type="button" class="iconbtn" data-close aria-label="Close" data-i18n-aria="a.close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  </div>
+  <div class="crit-body info-body" id="aboutBody"><p class="muted">…</p></div>
+</dialog>
+
+<!-- ======================= LICENSES ======================= -->
+<dialog class="crit-dlg info-dlg" id="licDlg" aria-labelledby="l-title">
+  <div class="d-head">
+    <h2 id="l-title"><span data-l="en">Licenses</span><span data-l="ko" hidden>라이선스</span><span data-l="fil" hidden>Mga lisensya</span><span data-l="hi" hidden>लाइसेंस</span></h2>
+    <button type="button" class="iconbtn" data-close aria-label="Close" data-i18n-aria="a.close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  </div>
+  <div class="crit-body info-body" id="licBody"><p class="muted">…</p></div>
+</dialog>
+
+<!-- ======================= TTO OFFICER PIN ======================= -->
+<!-- A demo access check (role.js): there are no accounts; officer accounts are future work. -->
+<dialog class="crit-dlg pin-dlg" id="pinDlg" aria-labelledby="p-title">
+  <form id="pinForm" autocomplete="off">
+    <div class="d-head">
+      <h2 id="p-title" data-i18n="pin.title">TTO officer mode</h2>
+      <button type="button" class="iconbtn" data-close aria-label="Close" data-i18n-aria="a.close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div>
+    <div class="crit-body">
+      <div class="field"><label for="pinIn" data-i18n="pin.label">Officer PIN</label>
+        <input type="password" id="pinIn" inputmode="numeric" maxlength="12" required autocomplete="off"></div>
+      <p class="pin-err" id="pinErr" role="alert" aria-live="assertive"></p>
+      <div class="pin-row">
+        <button type="button" class="btn" id="pinCancel" data-i18n="pin.cancel">Cancel</button>
+        <button type="submit" class="btn primary" data-i18n="pin.unlock">Open TTO mode</button>
+      </div>
+      <p class="pin-note" data-i18n="pin.note">Demo access check</p>
+    </div>
+  </form>
+</dialog>
+
+<!-- ======================= CONTENTS ======================= -->
+<!-- jump to a step or to one level's evidence (nav.js): a rail beside the page, a button on narrow screens -->
+<nav class="toc fb-ui" id="toc" aria-label="Contents" data-i18n-aria="toc.aria"></nav>
+<button type="button" class="toc-fab fb-ui" id="tocFab" aria-expanded="false" aria-controls="toc">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
+  <span data-i18n="toc.fab">Contents</span></button>
+
+<div class="toast fb-ui" id="toast" role="status" aria-live="polite"></div>
+<div id="printRoot"></div>
+<!-- reports.js builds the saved report pages here, off screen -->
+<div id="reportBuild" aria-hidden="true"></div>
+</body>
+</html>

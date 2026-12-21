@@ -1,0 +1,30 @@
+{
+  "job_id": "000000000000000000000000000000a4",
+  "status": "finished",
+  "documents": [
+    {
+      "document_id": "coating-note",
+      "title": "Self-cleaning lens coating: idea note",
+      "url": "/stage2/v1/jobs/000000000000000000000000000000a4/documents/coating-note"
+    }
+  ],
+  "result": {
+    "schema_version": "trlens-sample-v1",
+    "checklist_version": "trlens-sample-checklist",
+    "case_id": "sample-coating",
+    "assessment_target": {
+      "type": "component",
+      "target_id": "lens-coating",
+      "description": "Self-cleaning coating for outdoor camera lenses (fictional)"
+    },
+    "assessment_status": "failed",
+    "predicted_trl": null,
+    "criterion_status": {},
+    "evidence_reference": {},
+    "missing_evidence": {},
+    "abstention_reason": null,
+    "error_code": "ASSESSMENT_FAILED"
+  },
+  "error": null,
+  "service_version": "sample"
+}

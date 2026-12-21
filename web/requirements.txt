@@ -1,0 +1,20 @@
+# TRLens web server: runtime dependencies, exact versions.
+# Install: scripts/install.ps1 or scripts/install.sh (creates web/.venv). Python 3.10 or newer.
+fastapi==0.141.1
+starlette==1.7.0
+uvicorn==0.54.0
+jinja2==3.1.6
+markupsafe==3.0.3
+python-multipart==0.0.32
+pydantic==2.13.5
+pydantic-core==2.46.5
+typing-extensions==4.16.0
+typing-inspection==0.4.4
+annotated-types==0.8.0
+annotated-doc==0.0.6
+anyio==4.15.1
+idna==3.20
+h11==0.16.0
+click==8.5.0
+colorama==0.4.6 ; sys_platform == 'win32'
+pypdf==6.19.0

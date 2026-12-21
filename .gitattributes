@@ -1,0 +1,12 @@
+# The model package is hashed byte by byte (SHA-256 on the About page): no line ending conversion.
+model/** -text
+
+# Web code and samples keep LF on every system.
+web/** text=auto eol=lf
+samples/** text=auto eol=lf
+
+*.pdf binary
+
+# sh needs LF; PowerShell scripts keep CRLF for Windows editors.
+*.sh text eol=lf
+*.ps1 text eol=crlf

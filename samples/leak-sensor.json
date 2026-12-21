@@ -1,0 +1,56 @@
+{
+  "job_id": "000000000000000000000000000000a2",
+  "status": "finished",
+  "documents": [
+    {
+      "document_id": "leak-sensor-bench-test",
+      "title": "Clip-on pipe leak sensor: bench test",
+      "url": "/stage2/v1/jobs/000000000000000000000000000000a2/documents/leak-sensor-bench-test"
+    },
+    {
+      "document_id": "leak-sensor-site-plan",
+      "title": "Clip-on pipe leak sensor: site trial plan",
+      "url": "/stage2/v1/jobs/000000000000000000000000000000a2/documents/leak-sensor-site-plan"
+    }
+  ],
+  "result": {
+    "schema_version": "trlens-sample-v1",
+    "checklist_version": "trlens-sample-checklist",
+    "case_id": "sample-leak-sensor",
+    "assessment_target": {
+      "type": "system",
+      "target_id": "leak-sensor",
+      "description": "Clip-on acoustic leak sensor for water pipes (fictional)"
+    },
+    "assessment_status": "completed",
+    "predicted_trl": 4,
+    "criterion_status": {
+      "BENCH": "met",
+      "SITE": "insufficient evidence"
+    },
+    "evidence_reference": {
+      "BENCH": [
+        {
+          "document_id": "leak-sensor-bench-test",
+          "page": 1,
+          "supporting_span": "The unit detected 46 of 50 artificial leaks on a laboratory pipe loop, with 2 false alarms in 100 hours of normal flow."
+        }
+      ],
+      "SITE": [
+        {
+          "document_id": "leak-sensor-site-plan",
+          "page": 1,
+          "supporting_span": "No sensor has been installed on the network so far, and no site results are available."
+        }
+      ]
+    },
+    "missing_evidence": {
+      "SITE": "Detection results from sensors installed on a real water network."
+    },
+    "abstention_reason": null,
+    "error_code": null,
+    "trl_rationale": "An integrated unit worked on a laboratory pipe loop. The site trial is only planned."
+  },
+  "error": null,
+  "service_version": "sample"
+}

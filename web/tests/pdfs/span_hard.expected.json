@@ -1,0 +1,44 @@
+[
+  {
+    "page": 1,
+    "difficulty": "two_column",
+    "span": "The calibrated model reproduced observed streamflow at all four gauges with a Nash-Sutcliffe efficiency above 0.7 during the validation period.",
+    "note": "left column only; line-by-line extraction interleaves the right column"
+  },
+  {
+    "page": 1,
+    "difficulty": "two_column",
+    "span": "Independent data from 2020 were withheld for testing and were not used during calibration of the model parameters.",
+    "note": "right column only"
+  },
+  {
+    "page": 2,
+    "difficulty": "hyphenated",
+    "span": "the forecasting system was operated by agency staff without developer assistance for twelve consecutive months in the operational environment",
+    "note": "module text with the hyphens removed ('sys-' + 'tem' = 'system')"
+  },
+  {
+    "page": 2,
+    "difficulty": "hyphenated_raw",
+    "span": "the forecasting sys- tem was operated by agency staff without developer assist- ance",
+    "note": "module text that keeps the hyphen and the line break as a space"
+  },
+  {
+    "page": 3,
+    "difficulty": "table_cell",
+    "span": "Pump efficiency met the 80 percent acceptance criterion.",
+    "note": "sentence wraps inside one table cell"
+  },
+  {
+    "page": 3,
+    "difficulty": "table_row",
+    "span": "Field trial, 2021 Prototype operated for 400 hours in a relevant environment.",
+    "note": "crosses from the first column to the second in one row"
+  },
+  {
+    "page": 2,
+    "difficulty": "not_on_page",
+    "span": "The system was certified by an independent laboratory.",
+    "note": "not in the document: must end as 'location not found', never a wrong box"
+  }
+]

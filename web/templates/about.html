@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>About | TRLens</title>
+<!-- Every file is served by the local TRLens server. No CDN, web fonts or external requests. -->
+<link rel="stylesheet" href="/static/css/app.css">
+<link rel="icon" href="data:,">  <!-- no favicon request -->
+</head>
+<body>
+<!-- GET /about serves this file as it is. Facts about the model come from
+     model (README.md, submission.json): keep them in step.
+     The main screen shows this in a dialog: static/js/info.js reads <main id="content">, drops the h1 (the dialog has its title)
+     and shows one language (data-l). Opened directly, the page shows every language. -->
+<main class="info-page info-body" id="content">
+  <h1><span data-l="en">About TRLens</span> <span data-l="ko">/ TRLens 소개</span> <span data-l="fil">/ Tungkol sa TRLens</span> <span data-l="hi">/ TRLens का परिचय</span></h1>
+<div data-l="en">
+  <p class="lead">TRLens assesses the Technology Readiness Level (TRL) of a technology from its technical reports and shows, for every level and criterion, the passage of the report it rests on, next to the original PDF page.</p>
+  <h3>What it does</h3>
+  <ol>
+    <li>A technology developer or a TTO officer uploads PDF reports.</li>
+    <li>The TRLens server sends them to the assessment gateway and waits for the result.</li>
+    <li>The screen shows the AI's proposed TRL, every criterion with its rationale and missing evidence, and each quotation highlighted on its PDF page. When the assessment abstains, fails or the gateway reports an error, it says so and shows no TRL number.</li>
+    <li>The TTO officer verifies each quotation against the page, records an independent judgement and feedback. The self-assessment and reviewed reports are saved automatically.</li>
+  </ol>
+  <p>The technology developer screen opens by default. TTO officer mode opens with the officer PIN from the button at the top right and lasts for the browser tab. This is a demo access check.</p>
+  <h3>How the model works</h3>
+  <ol>
+    <li><b>Text.</b> Every page is split into passages of about 220–520 characters that never cross a page. Contents pages, reference lists and boilerplate are not used as evidence.</li>
+    <li><b>Retrieval.</b> For each criterion, passages are ranked with <code>bge-base-en-v1.5</code> and re-ranked with <code>ms-marco-MiniLM-L6-v2</code>; the best six are kept.</li>
+    <li><b>Judgement.</b> <code>Qwen3-4B-Instruct-2507</code> (4-bit) reads them and answers yes or no with the passages that support it. The model never writes the evidence: every quotation is text extracted from the cited page.</li>
+    <li><b>TRL.</b> The direct estimate and the per-level judgements are combined into a distribution over TRL 1–9, and the level with the highest expected score is returned. TRL 9 needs a separate check of actual operational use. When no level is likely enough, the model abstains.</li>
+    <li><b>Safety.</b> Every step is guarded and time-limited; on a problem the module returns a valid abstained result instead of failing.</li>
+  </ol>
+  <h3>Model package</h3>
+  <dl class="kv">
+    <dt>Package</dt><dd><code>LINK-module</code> 0.9.0 (MIT)</dd>
+    <dt>Declared SHA-256</dt><dd><code class="wrap">fddcc415b5d0ee8902d044b4b44bab80baf1327a8b2dfe4834aa2ce6c2e38007</code></dd>
+    <dt>Models</dt><dd><code>bge-base-en-v1.5</code>, <code>ms-marco-minilm-l6-v2</code>, <code>qwen3-4b-instruct-2507-nf4</code>; <code>qwen3-1.7b</code> only as a fallback. None is shipped with TRLens.</dd>
+    <dt>Training</dt><dd>None. The module is hand-written; its settings were chosen on the public sample cases.</dd>
+  </dl>
+  <h3>Limits</h3>
+  <ul>
+    <li>Reports must be in English; other languages give unreliable results.</li>
+    <li>The PDF needs a text layer. Scanned pages give no evidence, and their quotations cannot be located.</li>
+    <li>Each PDF can be up to 50 MB. Up to 10 PDFs are assessed separately at once, or up to 3 PDFs of one technology together, with 300 pages and 80 MB in total.</li>
+    <li>When a quotation cannot be matched with certainty, the page is shown whole and marked "location not found"; TRLens never moves a quotation to another page.</li>
+    <li>The result is a model's assessment, meant to support an assessor, who should check the rationale and the evidence before relying on it.</li>
+  </ul>
+  <h3>Team</h3>
+  <p>TRLens is an improved version of the entry that team LINK built for the 2nd APCTT Hackathon 2026: AI for Technology Readiness.</p>
+  <p>This project is not an official service of, or endorsed by, APCTT, ESCAP or the United Nations.</p>
+  <ul>
+    <li><b>Hyunwoo Kim</b>: front end and evidence display</li>
+    <li><b>Daegyu Lee</b>: back end and gateway integration</li>
+    <li><b>Nayoung Jin</b>: test data, verification and submission</li>
+  </ul>
+</div>
+<div data-l="ko">
+  <p class="lead">TRLens는 기술 보고서로 기술성숙도(TRL)를 평가하고, 단계와 기준마다 판단의 근거가 된 보고서 구절을 원본 PDF 페이지 옆에 보여 줍니다.</p>
+  <h3>하는 일</h3>
+  <ol>
+    <li>기술 개발자나 TTO 담당자가 PDF 보고서를 올립니다.</li>
+    <li>TRLens 서버가 PDF를 평가 게이트웨이로 보내고 결과를 기다립니다.</li>
+    <li>화면은 AI가 제안한 TRL, 모든 기준의 판단 근거와 부족한 근거, 그리고 각 인용문을 PDF 페이지 위에 강조해 보여 줍니다. 판정 보류, 평가 실패, 게이트웨이 오류이면 그렇게 표시하고 TRL 숫자를 보여 주지 않습니다.</li>
+    <li>TTO 담당자는 인용문을 원문 페이지와 대조해 검증하고, 독립적인 판단과 피드백을 기록합니다. 자체 평가 보고서와 검토 보고서는 자동으로 저장됩니다.</li>
+  </ol>
+  <p>처음에는 기술 개발자 화면이 열립니다. TTO 담당자 모드는 오른쪽 위 단추에서 담당자 PIN을 입력하면 열리고, 브라우저 탭을 닫을 때까지 유지됩니다. 시연용 접근 확인입니다.</p>
+  <h3>모델이 판단하는 방법</h3>
+  <ol>
+    <li><b>텍스트.</b> 모든 페이지를 페이지를 넘지 않는 220~520자 정도의 구절로 나눕니다. 목차, 참고문헌, 상투적인 문구는 근거로 쓰지 않습니다.</li>
+    <li><b>검색.</b> 기준마다 <code>bge-base-en-v1.5</code>로 구절을 고르고 <code>ms-marco-MiniLM-L6-v2</code>로 다시 순위를 매겨 6개를 남깁니다.</li>
+    <li><b>판단.</b> <code>Qwen3-4B-Instruct-2507</code>(4비트)가 이 구절을 읽고 충족 여부와 그 근거가 된 구절을 답합니다. 모델은 근거를 직접 쓰지 않습니다. 인용문은 모두 인용한 쪽에서 추출한 원문입니다.</li>
+    <li><b>TRL.</b> 직접 추정한 값과 단계별 판단을 합쳐 TRL 1~9의 분포를 만들고, 기대 점수가 가장 높은 단계를 고릅니다. TRL 9는 실제 운용 여부를 따로 확인합니다. 어느 단계도 충분히 그럴듯하지 않으면 판정을 보류합니다.</li>
+    <li><b>안전.</b> 모든 단계에 시간 제한과 오류 처리가 있어, 문제가 생기면 실패 대신 올바른 형식의 보류 결과를 돌려줍니다.</li>
+  </ol>
+  <h3>모델 패키지</h3>
+  <dl class="kv">
+    <dt>패키지</dt><dd><code>LINK-module</code> 0.9.0 (MIT)</dd>
+    <dt>신고한 SHA-256</dt><dd><code class="wrap">fddcc415b5d0ee8902d044b4b44bab80baf1327a8b2dfe4834aa2ce6c2e38007</code></dd>
+    <dt>모델</dt><dd><code>bge-base-en-v1.5</code>, <code>ms-marco-minilm-l6-v2</code>, <code>qwen3-4b-instruct-2507-nf4</code>. <code>qwen3-1.7b</code>는 대체용으로만 씁니다. 모델은 TRLens에 들어 있지 않습니다.</dd>
+    <dt>학습</dt><dd>하지 않았습니다. 모듈은 직접 작성한 코드이고, 설정값은 공개 예시 케이스로 정했습니다.</dd>
+  </dl>
+  <h3>한계</h3>
+  <ul>
+    <li>영어 보고서만 평가할 수 있습니다. 다른 언어 보고서의 결과는 믿을 수 없습니다.</li>
+    <li>PDF에 텍스트가 들어 있어야 합니다. 스캔한 페이지에서는 근거를 찾을 수 없고, 인용문 위치도 표시할 수 없습니다.</li>
+    <li>PDF는 파일당 50MB까지입니다. 한 번에 최대 10개를 따로 평가하거나, 한 기술의 PDF 최대 3개를 합계 300쪽, 80MB 이내로 묶어 평가합니다.</li>
+    <li>인용문 위치가 확실하지 않으면 페이지 전체를 보여 주고 "위치 미확인"으로 표시합니다. 인용문을 다른 쪽으로 옮겨 표시하지 않습니다.</li>
+    <li>결과는 평가자를 돕기 위한 모델의 평가입니다. 판단 근거와 인용문을 확인한 뒤에 활용해야 합니다.</li>
+  </ul>
+  <h3>팀</h3>
+  <p>TRLens는 LINK 팀이 제2회 APCTT 해커톤 2026(AI for Technology Readiness)에 낸 출품작을 보완한 버전입니다.</p>
+  <p>이 프로젝트는 APCTT, ESCAP, 유엔의 공식 서비스가 아니며 이들 기관의 보증을 받지 않았습니다.</p>
+  <ul>
+    <li><b>김현우</b>: 화면과 근거 표시</li>
+    <li><b>이대규</b>: 백엔드와 게이트웨이 연동</li>
+    <li><b>진나영</b>: 테스트 데이터, 검증, 제출</li>
+  </ul>
+</div>
+<div data-l="fil">
+  <p class="lead">Tinatasa ng TRLens ang Technology Readiness Level (TRL) ng isang teknolohiya mula sa mga teknikal na ulat nito, at ipinapakita, para sa bawat antas at pamantayan, ang bahagi ng ulat na pinagbatayan nito, katabi ng orihinal na pahina ng PDF.</p>
+  <h3>Ano ang ginagawa nito</h3>
+  <ol>
+    <li>Nag-a-upload ang technology developer o ang TTO officer ng mga ulat na PDF.</li>
+    <li>Ipinapadala ito ng TRLens server sa assessment gateway at hinihintay ang resulta.</li>
+    <li>Ipinapakita ng screen ang iminungkahing TRL ng AI, bawat pamantayan kasama ang katwiran at kulang na ebidensya, at bawat sinipi na naka-highlight sa pahina ng PDF nito. Kapag hindi nagpasya, nabigo, o nag-ulat ng error ang gateway, sinasabi ito at walang ipinapakitang numero ng TRL.</li>
+    <li>Binineberipika ng TTO officer ang bawat sinipi laban sa pahina, at itinatala ang sariling paghatol at feedback. Awtomatikong nase-save ang self-assessment at nirebyung ulat.</li>
+  </ol>
+  <p>Ang screen ng technology developer ang unang bumubukas. Bumubukas ang TTO officer mode gamit ang PIN ng officer mula sa button sa kanang itaas, at tumatagal ito hanggang sarado ang tab ng browser. Isa itong demo na pagsusuri ng access.</p>
+  <h3>Paano gumagana ang model</h3>
+  <ol>
+    <li><b>Teksto.</b> Hinahati ang bawat pahina sa mga bahaging mga 220–520 character na hindi lumalampas sa pahina. Hindi ginagamit bilang ebidensya ang talaan ng nilalaman, listahan ng sanggunian at boilerplate.</li>
+    <li><b>Paghahanap.</b> Para sa bawat pamantayan, inihahanay ang mga bahagi gamit ang <code>bge-base-en-v1.5</code> at muling inihahanay gamit ang <code>ms-marco-MiniLM-L6-v2</code>; pinapanatili ang anim na pinakamahusay.</li>
+    <li><b>Paghatol.</b> Binabasa ito ng <code>Qwen3-4B-Instruct-2507</code> (4-bit) at sumasagot ng oo o hindi kasama ang mga bahaging sumusuporta rito. Hindi kailanman isinusulat ng model ang ebidensya: bawat sinipi ay tekstong kinuha mula sa binanggit na pahina.</li>
+    <li><b>TRL.</b> Pinagsasama ang direktang tantiya at ang mga paghatol bawat antas sa isang distribusyon sa TRL 1–9, at ibinabalik ang antas na may pinakamataas na inaasahang iskor. Kailangan ng TRL 9 ng hiwalay na pagsusuri ng aktwal na paggamit sa operasyon. Kapag walang antas na sapat ang posibilidad, hindi nagpapasya ang model.</li>
+    <li><b>Kaligtasan.</b> Bawat hakbang ay may proteksyon at limitasyon sa oras; kapag may problema, nagbabalik ang module ng wastong resultang walang pasya sa halip na mabigo.</li>
+  </ol>
+  <h3>Model package</h3>
+  <dl class="kv">
+    <dt>Package</dt><dd><code>LINK-module</code> 0.9.0 (MIT)</dd>
+    <dt>Idineklarang SHA-256</dt><dd><code class="wrap">fddcc415b5d0ee8902d044b4b44bab80baf1327a8b2dfe4834aa2ce6c2e38007</code></dd>
+    <dt>Mga model</dt><dd><code>bge-base-en-v1.5</code>, <code>ms-marco-minilm-l6-v2</code>, <code>qwen3-4b-instruct-2507-nf4</code>; <code>qwen3-1.7b</code> bilang fallback lamang. Walang kasama sa TRLens.</dd>
+    <dt>Pagsasanay</dt><dd>Wala. Isinulat nang kamay ang module; pinili ang mga setting nito gamit ang mga pampublikong halimbawang kaso.</dd>
+  </dl>
+  <h3>Mga limitasyon</h3>
+  <ul>
+    <li>Dapat nasa Ingles ang mga ulat; hindi maaasahan ang resulta sa ibang wika.</li>
+    <li>Kailangang may text layer ang PDF. Walang ebidensyang nakukuha sa mga na-scan na pahina, at hindi mahahanap ang lokasyon ng kanilang mga sinipi.</li>
+    <li>Hanggang 50 MB bawat PDF. Hanggang 10 PDF ang tinatasa nang hiwalay nang sabay, o hanggang 3 PDF ng iisang teknolohiya nang magkasama, na may 300 pahina at 80 MB sa kabuuan.</li>
+    <li>Kapag hindi tiyak na matutugma ang isang sinipi, ipinapakita ang buong pahina at minamarkahang "hindi nahanap ang lokasyon"; hindi kailanman inililipat ng TRLens ang sinipi sa ibang pahina.</li>
+    <li>Ang resulta ay pagtatasa ng isang model, para tulungan ang tagatasa, na dapat suriin ang katwiran at ebidensya bago ito pagbatayan.</li>
+  </ul>
+  <h3>Koponan</h3>
+  <p>Ang TRLens ay pinahusay na bersyon ng lahok ng team LINK sa 2nd APCTT Hackathon 2026: AI for Technology Readiness.</p>
+  <p>Hindi ito opisyal na serbisyo ng APCTT, ESCAP o United Nations, at hindi nila ito ineendorso.</p>
+  <ul>
+    <li><b>Hyunwoo Kim</b>: front end at pagpapakita ng ebidensya</li>
+    <li><b>Daegyu Lee</b>: back end at integrasyon sa gateway</li>
+    <li><b>Nayoung Jin</b>: test data, beripikasyon at pagsusumite</li>
+  </ul>
+</div>
+<div data-l="hi">
+  <p class="lead">TRLens किसी प्रौद्योगिकी की तकनीकी रिपोर्टों से उसका प्रौद्योगिकी तत्परता स्तर (TRL) आँकता है और हर स्तर व मानदंड के लिए रिपोर्ट का वह अंश दिखाता है जिस पर निर्णय आधारित है, मूल PDF पृष्ठ के बगल में।</p>
+  <h3>यह क्या करता है</h3>
+  <ol>
+    <li>प्रौद्योगिकी डेवलपर या TTO अधिकारी PDF रिपोर्ट अपलोड करता है।</li>
+    <li>TRLens सर्वर इन्हें आकलन गेटवे को भेजता है और परिणाम की प्रतीक्षा करता है।</li>
+    <li>स्क्रीन AI द्वारा प्रस्तावित TRL, हर मानदंड का कारण और कम साक्ष्य, और हर उद्धरण को उसके PDF पृष्ठ पर हाइलाइट करके दिखाती है। आकलन रुकने, विफल होने या गेटवे त्रुटि पर यह बताती है और कोई TRL संख्या नहीं दिखाती।</li>
+    <li>TTO अधिकारी हर उद्धरण को पृष्ठ से मिलाकर सत्यापित करता है और अपना स्वतंत्र निर्णय व फ़ीडबैक दर्ज करता है। स्व-आकलन और समीक्षित रिपोर्ट अपने-आप सहेजी जाती हैं।</li>
+  </ol>
+  <p>डिफ़ॉल्ट रूप से प्रौद्योगिकी डेवलपर स्क्रीन खुलती है। TTO अधिकारी मोड ऊपर दाईं ओर के बटन से अधिकारी PIN डालने पर खुलता है और ब्राउज़र टैब बंद होने तक रहता है। यह डेमो एक्सेस जाँच है।</p>
+  <h3>मॉडल कैसे काम करता है</h3>
+  <ol>
+    <li><b>टेक्स्ट।</b> हर पृष्ठ को लगभग 220–520 अक्षरों के अंशों में बाँटा जाता है जो कभी पृष्ठ पार नहीं करते। विषय-सूची, संदर्भ सूची और सामान्य औपचारिक टेक्स्ट साक्ष्य के रूप में उपयोग नहीं होते।</li>
+    <li><b>खोज।</b> हर मानदंड के लिए अंशों को <code>bge-base-en-v1.5</code> से क्रमबद्ध और <code>ms-marco-MiniLM-L6-v2</code> से फिर से क्रमबद्ध किया जाता है; सबसे अच्छे छह रखे जाते हैं।</li>
+    <li><b>निर्णय।</b> <code>Qwen3-4B-Instruct-2507</code> (4-बिट) इन्हें पढ़कर हाँ या नहीं में जवाब देता है, साथ में समर्थन करने वाले अंश। मॉडल कभी साक्ष्य खुद नहीं लिखता: हर उद्धरण उद्धृत पृष्ठ से निकाला गया टेक्स्ट है।</li>
+    <li><b>TRL।</b> प्रत्यक्ष अनुमान और हर स्तर के निर्णयों को मिलाकर TRL 1–9 पर एक वितरण बनाया जाता है, और सबसे ऊँचे अपेक्षित स्कोर वाला स्तर लौटाया जाता है। TRL 9 के लिए वास्तविक परिचालन उपयोग की अलग जाँच होती है। जब कोई स्तर पर्याप्त संभावित नहीं होता, मॉडल निर्णय नहीं देता।</li>
+    <li><b>सुरक्षा।</b> हर चरण सुरक्षित और समय-सीमित है; समस्या होने पर मॉड्यूल विफल होने के बजाय एक मान्य "निर्णय नहीं" परिणाम लौटाता है।</li>
+  </ol>
+  <h3>मॉडल पैकेज</h3>
+  <dl class="kv">
+    <dt>पैकेज</dt><dd><code>LINK-module</code> 0.9.0 (MIT)</dd>
+    <dt>घोषित SHA-256</dt><dd><code class="wrap">fddcc415b5d0ee8902d044b4b44bab80baf1327a8b2dfe4834aa2ce6c2e38007</code></dd>
+    <dt>मॉडल</dt><dd><code>bge-base-en-v1.5</code>, <code>ms-marco-minilm-l6-v2</code>, <code>qwen3-4b-instruct-2507-nf4</code>; <code>qwen3-1.7b</code> केवल विकल्प के रूप में। कोई भी TRLens के साथ नहीं दिया जाता।</dd>
+    <dt>प्रशिक्षण</dt><dd>कोई नहीं। मॉड्यूल हाथ से लिखा गया है; उसकी सेटिंग्स सार्वजनिक उदाहरण केसों पर चुनी गईं।</dd>
+  </dl>
+  <h3>सीमाएँ</h3>
+  <ul>
+    <li>रिपोर्ट अंग्रेज़ी में होनी चाहिए; अन्य भाषाओं में परिणाम विश्वसनीय नहीं होते।</li>
+    <li>PDF में टेक्स्ट लेयर होनी चाहिए। स्कैन किए गए पृष्ठों से कोई साक्ष्य नहीं मिलता, और उनके उद्धरणों का स्थान नहीं खोजा जा सकता।</li>
+    <li>हर PDF अधिकतम 50 MB। एक बार में अधिकतम 10 PDF का अलग-अलग आकलन, या एक ही प्रौद्योगिकी की अधिकतम 3 PDF का साथ में आकलन, कुल 300 पृष्ठ और 80 MB तक।</li>
+    <li>जब किसी उद्धरण का मिलान निश्चित रूप से नहीं हो पाता, तो पूरा पृष्ठ दिखाया जाता है और "स्थान नहीं मिला" चिह्नित किया जाता है; TRLens कभी उद्धरण को किसी दूसरे पृष्ठ पर नहीं ले जाता।</li>
+    <li>परिणाम एक मॉडल का आकलन है, जो आकलनकर्ता की सहायता के लिए है; उस पर भरोसा करने से पहले आकलनकर्ता को तर्क और साक्ष्य जाँचने चाहिए।</li>
+  </ul>
+  <h3>टीम</h3>
+  <p>TRLens, 2nd APCTT Hackathon 2026 (AI for Technology Readiness) में Team LINK की प्रविष्टि का उन्नत संस्करण है।</p>
+  <p>यह APCTT, ESCAP या संयुक्त राष्ट्र की आधिकारिक सेवा नहीं है और न ही उनके द्वारा समर्थित है।</p>
+  <ul>
+    <li><b>Hyunwoo Kim</b>: फ़्रंट एंड और साक्ष्य प्रदर्शन</li>
+    <li><b>Daegyu Lee</b>: बैक एंड और गेटवे एकीकरण</li>
+    <li><b>Nayoung Jin</b>: परीक्षण डेटा, सत्यापन और जमा करना</li>
+  </ul>
+</div>
+
+</main>
+</body>
+</html>

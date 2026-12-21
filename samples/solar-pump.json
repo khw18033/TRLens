@@ -1,0 +1,146 @@
+{
+  "job_id": "000000000000000000000000000000a1",
+  "status": "finished",
+  "documents": [
+    {
+      "document_id": "solar-pump-report",
+      "title": "SolarFlow irrigation pump controller",
+      "url": "/stage2/v1/jobs/000000000000000000000000000000a1/documents/solar-pump-report"
+    }
+  ],
+  "result": {
+    "schema_version": "trlens-sample-v1",
+    "checklist_version": "APCTT-2026-CHECKLIST-v1",
+    "case_id": "sample-solar-pump",
+    "assessment_target": {
+      "type": "system",
+      "target_id": "solarflow",
+      "description": "SolarFlow battery-free irrigation pump controller (fictional)"
+    },
+    "assessment_status": "completed",
+    "predicted_trl": 6,
+    "criterion_status": {
+      "APCTT-C01": "met",
+      "APCTT-C02": "met",
+      "APCTT-C03": "met",
+      "APCTT-C04": "met",
+      "APCTT-C05": "met",
+      "APCTT-C06": "met",
+      "APCTT-C07": "not met",
+      "APCTT-C08": "insufficient evidence",
+      "APCTT-C09": "insufficient evidence",
+      "APCTT-C10": "met",
+      "APCTT-C11": "met",
+      "APCTT-C12": "met"
+    },
+    "evidence_reference": {
+      "APCTT-C01": [
+        {
+          "document_id": "solar-pump-report",
+          "page": 1,
+          "supporting_span": "The power a solar panel delivers depends on its operating voltage and has a single maximum under uniform sunlight."
+        }
+      ],
+      "APCTT-C02": [
+        {
+          "document_id": "solar-pump-report",
+          "page": 2,
+          "supporting_span": "The controller is placed between the panels and the pump motor."
+        }
+      ],
+      "APCTT-C03": [
+        {
+          "document_id": "solar-pump-report",
+          "page": 3,
+          "supporting_span": "The simulated controller captured 97 percent of the available energy."
+        }
+      ],
+      "APCTT-C04": [
+        {
+          "document_id": "solar-pump-report",
+          "page": 3,
+          "supporting_span": "A breadboard controller was then tested in the laboratory with a programmable power supply and a 750 watt pump in a closed water loop."
+        },
+        {
+          "document_id": "solar-pump-report",
+          "page": 3,
+          "supporting_span": "The measured tracking efficiency was 96.4 percent over 40 test runs."
+        }
+      ],
+      "APCTT-C05": [
+        {
+          "document_id": "solar-pump-report",
+          "page": 4,
+          "supporting_span": "Tracking efficiency outdoors was 95.3 percent."
+        }
+      ],
+      "APCTT-C06": [
+        {
+          "document_id": "solar-pump-report",
+          "page": 4,
+          "supporting_span": "The prototype ran for 60 days at an outdoor test field with real panels, a 12 metre well and a raised tank."
+        }
+      ],
+      "APCTT-C07": [
+        {
+          "document_id": "solar-pump-report",
+          "page": 5,
+          "supporting_span": "The controller has not yet been used by farmers during a growing season."
+        }
+      ],
+      "APCTT-C08": [
+        {
+          "document_id": "solar-pump-report",
+          "page": 5,
+          "supporting_span": "Electrical safety certification will start after the pilot."
+        }
+      ],
+      "APCTT-C09": [],
+      "APCTT-C10": [
+        {
+          "document_id": "solar-pump-report",
+          "page": 4,
+          "supporting_span": "On clear days the prototype delivered 19.2 cubic metres of water per day on average, above the requirement of 18 cubic metres."
+        }
+      ],
+      "APCTT-C11": [
+        {
+          "document_id": "solar-pump-report",
+          "page": 4,
+          "supporting_span": "Air temperature during the test ranged from 9 to 38 degrees Celsius."
+        }
+      ],
+      "APCTT-C12": [
+        {
+          "document_id": "solar-pump-report",
+          "page": 1,
+          "supporting_span": "SolarFlow is a controller that drives a small irrigation pump directly from solar panels, without a battery."
+        }
+      ]
+    },
+    "missing_evidence": {
+      "APCTT-C07": "Results of a pilot on working farms, run by their own staff.",
+      "APCTT-C08": "Electrical safety certificate and acceptance test records of the final product.",
+      "APCTT-C09": "Operating records from customers over a stated period."
+    },
+    "abstention_reason": null,
+    "error_code": null,
+    "criterion_rationale": {
+      "APCTT-C01": "The report explains the power curve of a solar panel and how the controller uses it.",
+      "APCTT-C02": "The intended use, the place of the controller in the system and its requirements are described.",
+      "APCTT-C03": "A simulation over one year shows that the key function, tracking the power maximum, works.",
+      "APCTT-C04": "A breadboard was tested in the laboratory and its measured results are given.",
+      "APCTT-C05": "Performance was measured outdoors with real panels, a well and a tank.",
+      "APCTT-C06": "A prototype with the final circuit board ran for 60 days in conditions like those of the intended use.",
+      "APCTT-C07": "The report says that no farmer has used the controller yet, so there is no demonstration in actual operation.",
+      "APCTT-C08": "Certification is planned but has not started.",
+      "APCTT-C09": "The report contains no record of regular use.",
+      "APCTT-C10": "Measured daily volume is compared with the stated requirement.",
+      "APCTT-C11": "The tested article and the range of test conditions are described.",
+      "APCTT-C12": "All quoted results concern the SolarFlow controller itself."
+    },
+    "trl_rationale": "A prototype close to the final design met its requirements during 60 days outdoors. Use on working farms has not been shown."
+  },
+  "error": null,
+  "service_version": "sample"
+}
