@@ -87,12 +87,25 @@ Readiness. The team took part in the final on 16–17 December 2026 at IIT Bomba
 Changed since the hackathon: original sample data, a sample mode that runs without the event's server,
 and a new name and logo.
 
+### Award
+
+**Innovation Award, 2nd APCTT Hackathon 2026 (final, 16–17 December 2026, IIT Bombay, Mumbai).**
+The hackathon was organized by APCTT, a regional institution of UN ESCAP. 878 teams from Korea, India
+and the Philippines entered, and 20 teams reached the final. Source: Hanbat National University news,
+"국립한밭대 학생들, 유엔 APCTT 해커톤 '우수상·혁신상' 수상" (22 December 2026),
+[한밭People](https://www.hanbat.ac.kr/bbs/BBSMSTR_000000000055/view.do).
+
 ## Limits
 
 - Reports must be in English and contain a text layer; scanned pages give no evidence.
 - One assessment takes up to 3 PDFs, 300 pages and 80 MB in total, with 50 MB per file.
 - The app is meant to run on your own computer. It has no user accounts, so do not host it publicly.
 - An AI assessment supports an expert's decision and does not replace it.
+
+## Roadmap
+
+Planned features, such as user accounts, dashboards and expert review requests, are described in
+[docs/ROADMAP_ko.md](docs/ROADMAP_ko.md) (in Korean). None of them are built yet.
 
 ## License
 
