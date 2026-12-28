@@ -26,15 +26,15 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI, Query, Request
+from fastapi import Depends, FastAPI, Query, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.templating import Jinja2Templates
 
 import urllib.request
 
-from . import checks, db, feedback, reports
-from .accounts import AuthError
+from . import accounts, checks, db, feedback, reports
+from .accounts import AuthError, User
 from .assess import Sender, fetch_config
 from .models import WEB_DIR, load_config
 from .reports import REPORT_FILE, report_dir, report_json
@@ -207,6 +207,118 @@ async def settings(request: Request) -> JSONResponse:
     cfg = request.app.state.cfg
     return JSONResponse({"gateway_url": cfg.gateway_url, "ui_version": UI_VERSION, "samples": cfg.samples,
                          "accounts": cfg.accounts})
+
+
+# ---------------------------------------------------------------- accounts (accounts "server")
+
+ATTEMPTS = accounts.Attempts()
+
+
+def _server_only(request: Request) -> Response | None:
+    if request.app.state.cfg.accounts != "server":
+        return error(404, "ACCOUNTS_OFF", 'Accounts are off on this server (settings: accounts "off").')
+    return None
+
+
+async def _json_object(request: Request, code: str) -> tuple[dict | None, Response | None]:
+    """The JSON object of a sign-up or sign-in. application/json only: a form of another site cannot send
+    it without the browser asking this server first (CORS), which it does not allow."""
+    if request.headers.get("content-type", "").split(";")[0].strip().lower() != "application/json":
+        return None, error(415, "JSON_REQUIRED", "Send the body as application/json.")
+    try:
+        body = json.loads(await read_limited(request) or b"{}")
+    except (BodyTooLarge, ValueError):
+        return None, error(422, code, "body: a JSON object")
+    if not isinstance(body, dict):
+        return None, error(422, code, "body: a JSON object")
+    return body, None
+
+
+def _signed_in(row: dict, status: int = 200) -> Response:
+    """Starts a session for the account (a new cookie at every sign-in) and answers as GET /api/me does."""
+    cookie, csrf = accounts.start_session(row["id"], dt.datetime.now(dt.timezone.utc))
+    user = User(id=row["id"], role=row["role"], email=row["email"], display_name=row["display_name"],
+                tto_status=row["tto_status"], csrf_token=csrf)
+    response = JSONResponse({"accounts": "server", "user": user.public()}, status_code=status)
+    accounts.set_cookie(response, cookie)
+    return response
+
+
+@app.post("/api/auth/signup")
+async def signup(request: Request) -> Response:
+    """{email, display_name, organization, password, account_type: developer | tto}. A TTO account starts
+    as a developer with tto_status pending: an administrator grants the TTO role (design 5.1)."""
+    if (off := _server_only(request)) is not None:
+        return off
+    if not request.app.state.cfg.allow_signup:
+        return error(403, "SIGNUP_CLOSED", "Sign-up is closed on this server. Ask an administrator for an account.")
+    body, bad = await _json_object(request, "INVALID_SIGNUP")
+    if bad is not None:
+        return bad
+    problems = accounts.signup_problems(body)
+    if problems:
+        return error(422, "INVALID_SIGNUP", "; ".join(problems))
+    password_hash = await run_in_threadpool(accounts.hash_password, body["password"])
+    now, kind = now_utc(), body["account_type"]
+    row = db.create_user(body["email"].strip(), body["display_name"].strip(),
+                         (body.get("organization") or "").strip() or None, password_hash, "developer", kind,
+                         "pending" if kind == "tto" else "none", now)
+    if row is None:
+        return error(409, "EMAIL_TAKEN", "An account with this e-mail address exists already.")
+    db.audit(now, row["id"], "user.signup", detail={"account_type": kind})
+    return _signed_in(row, 201)
+
+
+@app.post("/api/auth/login")
+async def login(request: Request) -> Response:
+    """{email, password}. One answer for an unknown address, a wrong password and a disabled account."""
+    if (off := _server_only(request)) is not None:
+        return off
+    body, bad = await _json_object(request, "INVALID_LOGIN")
+    if bad is not None:
+        return bad
+    email, password = body.get("email"), body.get("password")
+    if not (isinstance(email, str) and isinstance(password, str) and len(email) <= 254
+            and len(password) <= accounts.MAX_PASSWORD):
+        return error(422, "INVALID_LOGIN", "email and password: strings")
+    keys = accounts.attempt_keys(email, request)
+    if ATTEMPTS.blocked(keys):
+        db.audit(now_utc(), None, "login_blocked", detail={"email": email.strip()})
+        return error(429, "TOO_MANY_ATTEMPTS", "Too many failed sign-ins. Try again in 15 minutes.")
+    row = db.user_for_login(email.strip())
+    if row is None:
+        await run_in_threadpool(accounts.burn_password_time, password)
+        ok = False
+    else:
+        ok = await run_in_threadpool(accounts.verify_password, password, row["password_hash"]) and not row["disabled"]
+    if not ok:
+        ATTEMPTS.fail(keys)
+        db.audit(now_utc(), row["id"] if row else None, "login_failed", detail={"email": email.strip()})
+        return error(401, "BAD_CREDENTIALS", "The e-mail address or the password is not right.")
+    ATTEMPTS.clear(keys[0])
+    db.audit(now_utc(), row["id"], "login")
+    return _signed_in(row)
+
+
+@app.post("/api/auth/logout")
+async def logout(request: Request) -> Response:
+    """Ends this session. Without a valid session there is nothing to end: the cookie is cleared all the same."""
+    if (off := _server_only(request)) is not None:
+        return off
+    user = accounts.current_user(request)
+    if user is not None:
+        accounts.require_user(request)          # the CSRF token: another site must not sign the user out
+        accounts.end_session(request.cookies.get(accounts.COOKIE))
+        db.audit(now_utc(), user.id, "logout")
+    response = Response(status_code=204)
+    accounts.clear_cookie(response)
+    return response
+
+
+@app.get("/api/me")
+async def me(request: Request, user: User = Depends(accounts.require_user)) -> JSONResponse:
+    """The user of this screen and the CSRF token to send with every change. Accounts off: the LOCAL user."""
+    return JSONResponse({"accounts": request.app.state.cfg.accounts, "user": user.public()})
 
 
 # ---------------------------------------------------------------- sample data (sample mode only)

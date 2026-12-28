@@ -443,3 +443,49 @@ def session_user(token_hash: str, now: str, idle_since: str, touch_before: str) 
         if r["last_seen_at"] < touch_before:
             con.execute("UPDATE sessions SET last_seen_at = ? WHERE token_hash = ?", (now, token_hash))
         return {k: r[k] for k in ("id", "email", "display_name", "role", "tto_status", "csrf_token")}
+
+
+USER_FIELDS = ("id", "email", "display_name", "organization", "role", "requested_role", "tto_status", "disabled",
+               "created_at", "updated_at", "last_login_at")
+
+
+def create_user(email: str, display_name: str, organization: str | None, password_hash: str, role: str,
+                requested_role: str, tto_status: str, now: str) -> dict | None:
+    """The new account, or None when the e-mail address is taken (compared without case)."""
+    with tx() as con:
+        try:
+            cur = con.execute(
+                "INSERT INTO users (id, email, display_name, organization, password_hash, role, requested_role,"
+                " tto_status, created_at, updated_at) VALUES ('', ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (email, display_name, organization, password_hash, role, requested_role, tto_status, now, now))
+        except sqlite3.IntegrityError:
+            return None
+        con.execute("UPDATE users SET id = ? WHERE seq = ?", (f"u{cur.lastrowid}", cur.lastrowid))
+        r = con.execute("SELECT * FROM users WHERE seq = ?", (cur.lastrowid,)).fetchone()
+        return {k: r[k] for k in USER_FIELDS}
+
+
+def user_for_login(email: str) -> dict | None:
+    """The account of an e-mail address with its password hash (sign-in only)."""
+    with tx() as con:
+        r = con.execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone()
+        return None if r is None else {**{k: r[k] for k in USER_FIELDS}, "password_hash": r["password_hash"]}
+
+
+def create_session(token_hash: str, user_id: str, csrf_token: str, now: str, expires_at: str) -> None:
+    with tx() as con:
+        con.execute("INSERT INTO sessions (token_hash, user_id, csrf_token, created_at, expires_at, last_seen_at)"
+                    " VALUES (?, ?, ?, ?, ?, ?)", (token_hash, user_id, csrf_token, now, expires_at, now))
+        con.execute("UPDATE users SET last_login_at = ? WHERE id = ?", (now, user_id))
+        con.execute("DELETE FROM sessions WHERE expires_at <= ?", (now,))   # tidy up ended sessions
+
+
+def delete_session(token_hash: str) -> None:
+    with tx() as con:
+        con.execute("DELETE FROM sessions WHERE token_hash = ?", (token_hash,))
+
+
+def audit(now: str, user_id: str | None, action: str, case_ref: str | None = None, detail: dict | None = None) -> None:
+    with tx() as con:
+        con.execute("INSERT INTO audit_log (at, user_id, action, case_ref, detail) VALUES (?, ?, ?, ?, ?)",
+                    (now, user_id, action, case_ref, None if detail is None else json.dumps(detail, ensure_ascii=False)))
