@@ -421,3 +421,25 @@ def update_feedback(feedback_id: str, fields: dict, now: str) -> dict | None:
 def delete_feedback(feedback_id: str) -> bool:
     with tx() as con:
         return con.execute("DELETE FROM feedback WHERE feedback_id = ?", (feedback_id,)).rowcount == 1
+
+
+# ---------------------------------------------------------------- accounts (accounts "server" only)
+
+def session_user(token_hash: str, now: str, idle_since: str, touch_before: str) -> dict | None:
+    """The account of a session that is still valid: not past expires_at, used after idle_since, and the
+    account not disabled. A session found invalid is deleted. last_seen_at is renewed only when it is
+    older than touch_before, so reading the screen does not write the store on every request. The times
+    are UTC stamps as main.now_utc writes them, which compare as text."""
+    with tx() as con:
+        r = con.execute(
+            "SELECT u.id, u.email, u.display_name, u.role, u.tto_status, u.disabled, s.csrf_token,"
+            " s.expires_at, s.last_seen_at FROM sessions s JOIN users u ON u.id = s.user_id"
+            " WHERE s.token_hash = ?", (token_hash,)).fetchone()
+        if r is None:
+            return None
+        if r["disabled"] or r["expires_at"] <= now or r["last_seen_at"] <= idle_since:
+            con.execute("DELETE FROM sessions WHERE token_hash = ?", (token_hash,))
+            return None
+        if r["last_seen_at"] < touch_before:
+            con.execute("UPDATE sessions SET last_seen_at = ? WHERE token_hash = ?", (now, token_hash))
+        return {k: r[k] for k in ("id", "email", "display_name", "role", "tto_status", "csrf_token")}

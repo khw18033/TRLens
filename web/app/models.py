@@ -13,7 +13,9 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
-from pydantic import BaseModel, ConfigDict, ValidationError
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 log = logging.getLogger("trlens")
 
@@ -36,6 +38,11 @@ class SettingsFile(BaseModel):
     # Sample mode: the screen opens the sample jobs (labelled Sample data) instead of sending PDFs.
     # Off unless asked for (scripts/start_sample.sh, or TRLENS_SAMPLES=1): never switched on by itself.
     samples: bool = False
+    # Accounts (docs/DESIGN_F2_F3_ko.md, section 2). off: as before, no sign-in, the demo PIN switches to
+    # the TTO screen. server: sign-in required, no PIN, the server checks every request.
+    accounts: Literal["off", "server"] = "off"
+    session_hours: int = Field(12, ge=1, le=168)   # server: a session ends this long after its last use
+    allow_signup: bool = True                      # server: anyone may create an account
 
 
 @dataclass(frozen=True)
@@ -47,6 +54,9 @@ class Config:
     reports_dir: Path
     fixtures_dir: Path
     samples: bool
+    accounts: str                  # off | server
+    session_hours: int
+    allow_signup: bool
 
 
 def load_config() -> Config:
@@ -71,6 +81,11 @@ def load_config() -> Config:
     def resolve(p: str | None) -> Path | None:
         return None if p is None else (base / Path(p).expanduser()).resolve()
 
+    samples = _flag(os.environ.get("TRLENS_SAMPLES"), s.samples)
+    if s.accounts == "server" and samples:
+        # sample mode relies on the demo PIN; together they would leave the TTO screen open to anyone
+        raise RuntimeError(f"settings {path}: accounts \"server\" cannot run in sample mode "
+                           "(samples, TRLENS_SAMPLES); use accounts \"off\" for samples")
     return Config(
         settings_file=path if path.is_file() else None,
         # TRLENS_GATEWAY_URL overrides the file (development against web/tests/fake_gateway.py).
@@ -79,7 +94,10 @@ def load_config() -> Config:
         data_dir=resolve(s.data_dir) or WEB_DIR / "data",
         reports_dir=resolve(s.reports_dir) or ROOT_DIR / "local-reports",
         fixtures_dir=resolve(s.fixtures_dir) or ROOT_DIR / "samples",
-        samples=_flag(os.environ.get("TRLENS_SAMPLES"), s.samples),
+        samples=samples,
+        accounts=s.accounts,
+        session_hours=s.session_hours,
+        allow_signup=s.allow_signup,
     )
 
 

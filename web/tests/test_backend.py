@@ -69,7 +69,8 @@ def fixture_job(name, job_id="ab" * 16, doc_ids=None):
 
 def test_settings_and_pages(env):
     c, _ = env
-    assert c.get("/api/settings").json() == {"gateway_url": "http://127.0.0.1:18080", "ui_version": "0.2.0", "samples": False}
+    assert c.get("/api/settings").json() == {"gateway_url": "http://127.0.0.1:18080", "ui_version": "0.2.0", "samples": False,
+                                         "accounts": "off"}
     assert c.get("/").status_code == 200
     assert c.get("/static/js/main.js").headers["content-type"].startswith("text/javascript")
     assert c.get("/static/../app/main.py").status_code == 404

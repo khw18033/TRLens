@@ -34,6 +34,7 @@ from fastapi.templating import Jinja2Templates
 import urllib.request
 
 from . import checks, db, feedback, reports
+from .accounts import AuthError
 from .assess import Sender, fetch_config
 from .models import WEB_DIR, load_config
 from .reports import REPORT_FILE, report_dir, report_json
@@ -73,6 +74,10 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     if not cfg.gateway_url:
         log.warning("TRLens: gateway_url is not set. Write the assessment gateway address into web/config.json "
                     "(or set TRLENS_GATEWAY_URL).")
+    if cfg.accounts == "server":
+        # until the routes check the account (step 4 of docs/DESIGN_F2_F3_ko.md), server mode protects nothing
+        log.warning("TRLens: accounts \"server\" is under development: the server does not yet check who "
+                    "sends a request. Do not open it to other people.")
     app.state.gw_config = {"config": None, "error": None}
     # every final answer gets its self-assessment report at once, even if nobody opens it (reports.py)
     app.state.sender = Sender(cfg.gateway_url, cfg.data_dir, on_final=lambda ref: reports.write_auto(cfg.reports_dir, ref))
@@ -94,6 +99,11 @@ async def not_found(request: Request, exc: Exception) -> JSONResponse:
 @app.exception_handler(405)
 async def method_not_allowed(request: Request, exc: Exception) -> JSONResponse:
     return error(404, "NOT_FOUND", "No such route.")
+
+
+@app.exception_handler(AuthError)
+async def auth_error(request: Request, exc: AuthError) -> JSONResponse:
+    return error(exc.status, exc.code, exc.message)
 
 
 @app.exception_handler(Exception)
@@ -192,10 +202,11 @@ async def gateway_status(request: Request) -> JSONResponse:
 
 @app.get("/api/settings")
 async def settings(request: Request) -> JSONResponse:
-    """What the screen needs: the gateway address (no credentials, no sign-in) and whether the server was
-    started in sample mode (scripts/start_sample.sh)."""
+    """What the screen needs: the gateway address (no credentials), whether the server was started in
+    sample mode (scripts/start_sample.sh), and the accounts mode (off: no sign-in; server: sign-in)."""
     cfg = request.app.state.cfg
-    return JSONResponse({"gateway_url": cfg.gateway_url, "ui_version": UI_VERSION, "samples": cfg.samples})
+    return JSONResponse({"gateway_url": cfg.gateway_url, "ui_version": UI_VERSION, "samples": cfg.samples,
+                         "accounts": cfg.accounts})
 
 
 # ---------------------------------------------------------------- sample data (sample mode only)
