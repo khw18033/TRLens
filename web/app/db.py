@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import sqlite3
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -18,6 +19,10 @@ from typing import Any
 
 from .feedback import FIELDS as FEEDBACK_FIELDS
 
+log = logging.getLogger("trlens")
+
+# Schema version 0: the tables as they were before PRAGMA user_version was used. Do not change it: a
+# change of the schema is a new step in MIGRATIONS below, so a new store and an old one end up the same.
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS cases (
     seq             INTEGER PRIMARY KEY AUTOINCREMENT,   -- creation order; id is "c<seq>"
@@ -81,6 +86,56 @@ CREATE TABLE IF NOT EXISTS feedback (      -- not linked to cases(id): a note ou
 CREATE INDEX IF NOT EXISTS feedback_assessment ON feedback (assessment_id);
 """
 
+# Schema steps after version 0, in order: MIGRATIONS[n - 1] takes a store from version n - 1 to n
+# (PRAGMA user_version). Each step runs in one transaction with the version change, so a store is never
+# left half migrated. Append new steps; never edit one that was released.
+MIGRATIONS: list[tuple[str, ...]] = [
+    # 1: accounts (docs/DESIGN_F2_F3_ko.md, section 3). The tables exist in every run mode and stay empty
+    # while accounts are off, so switching accounts on later needs no other schema.
+    (
+        """CREATE TABLE users (
+            seq            INTEGER PRIMARY KEY AUTOINCREMENT,
+            id             TEXT NOT NULL UNIQUE,                -- "u<seq>"
+            email          TEXT NOT NULL UNIQUE COLLATE NOCASE,
+            display_name   TEXT NOT NULL,
+            organization   TEXT,
+            password_hash  TEXT NOT NULL,
+            role           TEXT NOT NULL,                       -- developer | tto | admin (held)
+            requested_role TEXT NOT NULL,                       -- developer | tto (chosen at sign-up)
+            tto_status     TEXT NOT NULL DEFAULT 'none',        -- none | pending | approved | rejected
+            disabled       INTEGER NOT NULL DEFAULT 0,
+            created_at     TEXT NOT NULL,
+            updated_at     TEXT NOT NULL,
+            last_login_at  TEXT
+        )""",
+        """CREATE TABLE sessions (
+            token_hash   TEXT PRIMARY KEY,                      -- sha256 of the cookie value
+            user_id      TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            csrf_token   TEXT NOT NULL,
+            created_at   TEXT NOT NULL,
+            expires_at   TEXT NOT NULL,
+            last_seen_at TEXT NOT NULL
+        )""",
+        "CREATE INDEX sessions_user ON sessions (user_id)",
+        """CREATE TABLE audit_log (
+            seq      INTEGER PRIMARY KEY AUTOINCREMENT,
+            at       TEXT NOT NULL,
+            user_id  TEXT,                                      -- NULL: no account (a failed sign-in)
+            action   TEXT NOT NULL,
+            case_ref TEXT,
+            detail   TEXT                                       -- JSON or NULL
+        )""",
+        "CREATE INDEX audit_user ON audit_log (user_id, seq)",
+        "CREATE INDEX audit_case ON audit_log (case_ref, seq)",
+        # Accounts are disabled, not deleted, so these carry no foreign key: NULL while accounts are off.
+        "ALTER TABLE cases ADD COLUMN owner_id TEXT",  # the account that uploaded the case
+        "ALTER TABLE cases ADD COLUMN reviewer_id TEXT",  # the TTO account that last saved the review
+        "ALTER TABLE feedback ADD COLUMN author_id TEXT",  # the TTO account that wrote the note
+        "CREATE INDEX cases_owner ON cases (owner_id)",
+    ),
+]
+SCHEMA_VERSION = len(MIGRATIONS)
+
 # submitting: stored here, being sent to the gateway; not_sent: the gateway refused it or could not be
 # reached (link_error); queued/running: the gateway's job status; completed/abstained/failed: finished
 # with that result.assessment_status; error: the gateway's terminal error state.
@@ -101,6 +156,36 @@ def init(data_dir: Path) -> None:
     with tx() as con:
         con.execute("PRAGMA journal_mode=WAL")
         con.executescript(SCHEMA)
+    migrate(_db_path)
+
+
+def migrate(path: Path) -> None:
+    """Brings the store at path to SCHEMA_VERSION, one step per transaction. A store written by a newer
+    TRLens is refused: this version does not know its tables and could damage them."""
+    con = sqlite3.connect(path, timeout=30, isolation_level=None)   # transactions are begun here
+    try:
+        while True:
+            # IMMEDIATE: a second server starting on the same store waits here, then sees the new version
+            con.execute("BEGIN IMMEDIATE")
+            version = con.execute("PRAGMA user_version").fetchone()[0]
+            if version > SCHEMA_VERSION:
+                con.execute("ROLLBACK")
+                raise RuntimeError(f"{path}: schema version {version} is newer than this TRLens "
+                                   f"(version {SCHEMA_VERSION}); update TRLens")
+            if version == SCHEMA_VERSION:
+                con.execute("COMMIT")
+                return
+            try:
+                for statement in MIGRATIONS[version]:
+                    con.execute(statement)
+                con.execute(f"PRAGMA user_version = {version + 1}")
+                con.execute("COMMIT")
+            except BaseException:
+                con.execute("ROLLBACK")
+                raise
+            log.info("TRLens: store %s migrated to schema version %d", path, version + 1)
+    finally:
+        con.close()
 
 
 @contextmanager
