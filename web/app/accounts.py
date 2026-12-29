@@ -146,6 +146,49 @@ def require_admin(request: Request) -> User:
     return user
 
 
+# ---------------------------------------------------------------- what a user may do with a case (design 5.2)
+
+# Until F4 (review requests) a TTO officer sees every case, as on the shared screen before accounts: the
+# team chose this for now (design 11, item 5). F4 narrows it to the cases sent to the officer for review.
+TTO_SEES_ALL_CASES = True
+
+
+def sees_all_cases(user: User) -> bool:
+    return user.is_admin or (user.is_tto and TTO_SEES_ALL_CASES)
+
+
+def can_view(user: User, case: dict) -> bool:
+    """Read a case: its result, PDFs, reports, review and TTO notes. A case without an owner (stored while
+    accounts were off) is seen by those who see all cases."""
+    return sees_all_cases(user) or (user.id is not None and case.get("owner_id") == user.id)
+
+
+def can_change(user: User, case: dict) -> bool:
+    """Send again, update from the gateway, delete: the owner (an admin may too)."""
+    return user.is_admin or (user.id is not None and case.get("owner_id") == user.id)
+
+
+class ViewLog:
+    """Writes "case.view" to the audit log at most once per user and case in WINDOW seconds: the screen
+    reads a case again and again while it is open (design 5.4)."""
+    WINDOW = 10 * 60
+
+    def __init__(self):
+        self._last: dict[tuple[str, str], float] = {}
+        self._lock = threading.Lock()
+
+    def due(self, user_id: str, case_ref: str, now: float | None = None) -> bool:
+        now = time.monotonic() if now is None else now
+        with self._lock:
+            last = self._last.get((user_id, case_ref))
+            if last is not None and now - last < self.WINDOW:
+                return False
+            self._last[(user_id, case_ref)] = now
+            if len(self._last) > 10_000:          # forget old entries, keep memory bounded
+                self._last = {k: t for k, t in self._last.items() if now - t < self.WINDOW}
+            return True
+
+
 # ---------------------------------------------------------------- passwords
 
 # scrypt from the standard library (design 4: no new dependency). The parameters are stored in each hash,

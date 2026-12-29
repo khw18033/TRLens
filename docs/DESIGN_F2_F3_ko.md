@@ -156,10 +156,11 @@ CREATE INDEX audit_case ON audit_log (case_ref, seq);
 | `tto` | 본인이 올린 건 + **(F4) 본인에게 검토 요청된 건** |
 | `admin` | 전부 |
 
-> F4 전까지 TTO 전문가는 본인이 올린 건만 볼 수 있습니다. 즉 1단계가 끝나면 지금의 `off` 모드처럼 "TTO가
-> 모든 건을 검토"하는 흐름이 `server` 모드에서는 사라집니다. **[결정 필요]** F4 전까지 임시로 "TTO는 모든 건을
-> 볼 수 있음"으로 둘지. 기본안은 **임시 허용 + 화면에 표시**입니다. 기관 안에서만 쓰는 서버라면 지금의
-> 동작과 같아 받아들일 만하고, F4에서 규칙을 좁힙니다.
+> **[결정됨: 임시 허용]** F4 전까지는 승인된 TTO 전문가(와 관리자)가 **모든 평가 건**을 볼 수 있습니다. 지금의
+> `off` 모드처럼 "TTO가 모든 건을 검토"하는 흐름을 유지하기 위해서입니다. 코드에서는
+> `accounts.TTO_SEES_ALL_CASES = True` 하나로 켜져 있고, F4에서 이것을 끄고 "검토 요청된 건" 규칙을 더합니다.
+> 이 값을 끈 경우의 동작도 테스트(`test_without_see_all_a_tto_sees_only_its_cases`)로 확인해 두었습니다.
+> 소유자가 없는 건(`off` 모드 때 올린 건)도 이 규칙에 따라 TTO와 관리자가 봅니다.
 
 볼 수 없는 건은 `403`이 아니라 `404 NOT_FOUND`로 답합니다 (다른 사람의 평가 건 id가 있는지 알려 주지 않음).
 
@@ -171,9 +172,10 @@ CREATE INDEX audit_case ON audit_log (case_ref, seq);
 | `GET /api/settings`, `/api/gateway` | ○ (`accounts` 값 포함, 화면이 로그인 여부를 판단) | ○ | ○ | ○ |
 | `POST /api/auth/signup`, `/api/auth/login` | ○ | | | |
 | `POST /api/auth/logout`, `GET /api/me` | | ○ | ○ | ○ |
-| `GET /api/samples`, `POST /api/samples/{name}` | server 모드에서는 샘플 모드가 꺼져 있으므로 해당 없음 | | | |
+| `GET /api/samples`, `POST /api/samples/{name}` | ✕ (401) | server 모드에서는 샘플 모드가 꺼져 있어 404 | 〃 | 〃 |
 | `GET /api/cases` | | 볼 수 있는 건만 | 볼 수 있는 건만 | 전부 |
-| `POST /api/cases`, `/api/cases/{id}/send` | | ○ (소유자=본인) | ○ | ○ |
+| `POST /api/cases` | | ○ (소유자=본인, `uploaded_by=tto`는 ✕) | ○ | ○ |
+| `POST /api/cases/{id}/send` | | 소유자 | 소유자 | ○ |
 | `GET /api/cases/{id}`, `.../documents/{doc}` | | `can_view` | `can_view` | ○ |
 | `PATCH /api/cases/{id}` | | 소유자 | 소유자 | ○ |
 | `DELETE /api/cases/{id}` | | 소유자 | 소유자 | ○ |
@@ -186,6 +188,11 @@ CREATE INDEX audit_case ON audit_log (case_ref, seq);
 | `PATCH`·`DELETE /api/feedback/{id}` | | ✕ | 본인이 쓴 것 | ○ |
 | `GET/PATCH /api/admin/users...` (새로 추가) | | ✕ | ✕ | ○ |
 
+- 로그인 없이 부르면 모든 `/api/*`(위 표에서 ○ 표시한 것 제외)는 `401`. 볼 수는 있지만 바꿀 권한이 없으면
+  `403 OWNER_ONLY` / `TTO_ONLY` / `AUTHOR_ONLY`, 볼 수 없으면 `404`.
+- `uploaded_by`(어느 화면에서 올렸는지)는 화면이 보내는 값이므로, `tto`는 TTO 계정만 보낼 수 있게 서버가 확인합니다.
+- 이 표는 `web/tests/test_permissions.py`의 `TABLE`과 같습니다. 새 API를 추가하면 그 테스트가 표에 줄이 없다고
+  실패하므로, 표(와 이 문서)를 함께 고쳐야 합니다.
 - 구현은 FastAPI 의존성 `current_user(request)` 하나로 합니다. `off` 모드에서는 이 함수가 "모든 권한을 가진
   익명 사용자"를 돌려주므로 각 API의 코드는 모드를 몰라도 됩니다.
 - **[결정 필요]** 개발자가 자기 평가 건의 피드백(TTO 메모)을 읽을 수 있어야 하는지. 지금 화면은 피드백을 TTO
@@ -193,8 +200,8 @@ CREATE INDEX audit_case ON audit_log (case_ref, seq);
 
 ### 5.4 감사 로그에 남기는 것
 
-로그인 성공·실패, 로그아웃, 평가 건 생성·삭제, PDF 다운로드, 검토 저장(상태 포함), 보고서 생성, 피드백
-생성·수정·삭제, TTO 승인·거절, 계정 비활성화. 평가 건 "열람"(`GET /api/cases/{id}`)은 화면이 자주
+로그인 성공·실패, 로그아웃, 평가 건 생성·재전송·삭제, PDF 다운로드, 검토 저장(상태 포함), 보고서 생성, 피드백
+생성·수정·삭제, TTO 승인·거절, 계정 비활성화. `off` 모드에서는 기록하지 않습니다. 평가 건 "열람"(`GET /api/cases/{id}`)은 화면이 자주
 다시 읽으므로 같은 사람·같은 건은 10분에 한 번만 기록합니다.
 
 ## 6. 화면 변경 (F2)
@@ -297,6 +304,6 @@ GET /api/feedback/export?mine=1
 | 2 | `off` → `server` 전환 시 기존 평가 건 소유자 (3.3절) | 관리자만 볼 수 있음, 수동 지정 |
 | 3 | 비밀번호 해시 (4절) | `hashlib.scrypt` (새 의존성 없음) |
 | 4 | TTO 승인 주체 (5.1절) | 관리자 수동 승인만, 도메인 자동 승인은 나중에 |
-| 5 | F4 전까지 TTO가 모든 건을 볼 수 있게 할지 (5.2절) | 임시 허용 + 화면 표시 |
+| 5 | F4 전까지 TTO가 모든 건을 볼 수 있게 할지 (5.2절) | **결정됨:** 임시 허용 (화면 표시는 5단계) |
 | 6 | 개발자가 자기 건의 TTO 피드백을 읽을 수 있는지 (5.3절) | F4에서 설계, 이번에는 막음 |
 | 7 | `off` 모드에서 대시보드 제공 (8.4절) | 제공 |

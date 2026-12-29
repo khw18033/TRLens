@@ -75,9 +75,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         log.warning("TRLens: gateway_url is not set. Write the assessment gateway address into web/config.json "
                     "(or set TRLENS_GATEWAY_URL).")
     if cfg.accounts == "server":
-        # until the routes check the account (step 4 of docs/DESIGN_F2_F3_ko.md), server mode protects nothing
-        log.warning("TRLens: accounts \"server\" is under development: the server does not yet check who "
-                    "sends a request. Do not open it to other people.")
+        log.info("TRLens: accounts \"server\": sign-in required; serve it over HTTPS (docs/DESIGN_F2_F3_ko.md, 7)")
     app.state.gw_config = {"config": None, "error": None}
     # every final answer gets its self-assessment report at once, even if nobody opens it (reports.py)
     app.state.sender = Sender(cfg.gateway_url, cfg.data_dir, on_final=lambda ref: reports.write_auto(cfg.reports_dir, ref))
@@ -321,6 +319,36 @@ async def me(request: Request, user: User = Depends(accounts.require_user)) -> J
     return JSONResponse({"accounts": request.app.state.cfg.accounts, "user": user.public()})
 
 
+# ---------------------------------------------------------------- permissions of the routes (design 5.3)
+
+VIEWS = accounts.ViewLog()
+NO_CASE = "No such case."
+
+
+def audit(user: User, action: str, case_ref: str | None = None, detail: dict | None = None) -> None:
+    """The audit log is kept for accounts (accounts "server"); LOCAL use is not logged."""
+    if not user.local:
+        db.audit(now_utc(), user.id, action, case_ref, detail)
+
+
+def visible_case(user: User, case_ref: str) -> dict | None:
+    """The case if this user may see it. A case they may not see answers 404 like a missing one, so its id
+    tells nothing."""
+    c = db.get_case(case_ref)
+    return c if c is not None and accounts.can_view(user, c) else None
+
+
+def owner_only() -> JSONResponse:
+    return error(403, "OWNER_ONLY", "Only the account that uploaded this case can do this.")
+
+
+def role_refused(user: User, uploaded_by: str) -> JSONResponse | None:
+    """uploaded_by is the screen the case was uploaded from: only a TTO account may say tto."""
+    if uploaded_by == "tto" and not user.is_tto:
+        return error(403, "TTO_ONLY", "Only an approved TTO officer can upload from the TTO screen.")
+    return None
+
+
 # ---------------------------------------------------------------- sample data (sample mode only)
 
 FIXTURE_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
@@ -356,7 +384,7 @@ def _page_counts(docs: list[dict], cfg) -> None:
 
 
 @app.get("/api/samples")
-async def list_samples(request: Request) -> JSONResponse:
+async def list_samples(request: Request, user: User = Depends(accounts.require_user)) -> JSONResponse:
     cfg = request.app.state.cfg
     if not cfg.samples:
         return error(404, "SAMPLE_MODE_OFF", SAMPLE_OFF)
@@ -377,7 +405,7 @@ async def list_samples(request: Request) -> JSONResponse:
 
 
 @app.post("/api/samples/{name}")
-async def open_sample(request: Request, name: str) -> Response:
+async def open_sample(request: Request, name: str, user: User = Depends(accounts.require_user)) -> Response:
     """Stores an sample job as a sample case (the job text unchanged), so it can be reviewed and
     reported like a live case. The screen labels it Sample data everywhere."""
     cfg = request.app.state.cfg
@@ -393,11 +421,14 @@ async def open_sample(request: Request, name: str) -> Response:
     role = body.get("uploaded_by", "tto") if isinstance(body, dict) else "tto"
     if role not in ROLES:
         return error(422, "INVALID_CASE", "uploaded_by: developer or tto")
+    if (refused := role_refused(user, role)) is not None:
+        return refused
     raw = path.read_text(encoding="utf-8")
     job = json.loads(raw)
     docs = _sample_docs(cfg, name, job)
     await run_in_threadpool(_page_counts, docs, cfg)
-    case = db.insert_case(f"Sample | {name}", role, name, now_utc(), docs, job_raw=raw)
+    case = db.insert_case(f"Sample | {name}", role, name, now_utc(), docs, job_raw=raw, owner_id=user.id)
+    audit(user, "case.create", case["id"], {"sample": name})
     await run_in_threadpool(reports.write_auto, cfg.reports_dir, case["id"])
     return JSONResponse(case, status_code=201)
 
@@ -409,21 +440,28 @@ def pdf_dir(request: Request, case_ref: str) -> Path:
 
 
 @app.get("/api/cases")
-async def list_cases() -> JSONResponse:
-    return JSONResponse({"cases": db.list_cases()})
+async def list_cases(user: User = Depends(accounts.require_user)) -> JSONResponse:
+    """The cases this user may see (accounts off: all)."""
+    return JSONResponse({"cases": [c for c in db.list_cases() if accounts.can_view(user, c)]})
 
 
 @app.get("/api/cases/{case_ref}")
-async def get_case(case_ref: str) -> JSONResponse:
-    c = db.get_case(case_ref)
-    return JSONResponse(c) if c else error(404, "NOT_FOUND", "No such case.")
+async def get_case(case_ref: str, user: User = Depends(accounts.require_user)) -> JSONResponse:
+    c = visible_case(user, case_ref)
+    if c is None:
+        return error(404, "NOT_FOUND", NO_CASE)
+    if not user.local and VIEWS.due(user.id, case_ref):
+        audit(user, "case.view", case_ref)
+    return JSONResponse(c)
 
 
 @app.get("/api/cases/{case_ref}/documents/{doc}")
-async def get_document(request: Request, case_ref: str, doc: str) -> Response:
+async def get_document(request: Request, case_ref: str, doc: str, user: User = Depends(accounts.require_user)) -> Response:
     """The PDF behind a document id (the gateway's id, or P1..): the uploaded copy or a sample PDF.
     404 PDF_NOT_AVAILABLE when there is none on this computer."""
     cfg = request.app.state.cfg
+    if visible_case(user, case_ref) is None:
+        return error(404, "NOT_FOUND", "No such document.")
     d = db.document(case_ref, doc)
     if d is None:
         return error(404, "NOT_FOUND", "No such document.")
@@ -431,15 +469,22 @@ async def get_document(request: Request, case_ref: str, doc: str) -> Response:
             "fixture": cfg.fixtures_dir / (d["source_name"] or "")}.get(d["source"])
     if path is None or not path.is_file():
         return error(404, "PDF_NOT_AVAILABLE", "This PDF is not on this computer.")
+    audit(user, "document.download", case_ref, {"document": d["local_id"]})
     return FileResponse(path, media_type="application/pdf")
 
 
 @app.delete("/api/cases/{case_ref}")
-async def delete_case(request: Request, case_ref: str) -> Response:
+async def delete_case(request: Request, case_ref: str, user: User = Depends(accounts.require_user)) -> Response:
     """Removes the case and its PDF copies here. Saved reports in local-reports/ are kept."""
+    case = visible_case(user, case_ref)
+    if case is None:
+        return error(404, "NOT_FOUND", NO_CASE)
+    if not accounts.can_change(user, case):
+        return owner_only()
     if not db.delete_case(case_ref):
-        return error(404, "NOT_FOUND", "No such case.")
+        return error(404, "NOT_FOUND", NO_CASE)
     shutil.rmtree(pdf_dir(request, case_ref), ignore_errors=True)
+    audit(user, "case.delete", case_ref, {"title": case["title"]})
     return Response(status_code=204)
 
 
@@ -461,7 +506,7 @@ async def read_limited(request: Request) -> bytes:
 
 
 @app.post("/api/cases")
-async def create_case(request: Request) -> Response:
+async def create_case(request: Request, user: User = Depends(accounts.require_user)) -> Response:
     """Stores the PDFs of a new case before the browser sends them to the gateway (multipart: field
     "case" = JSON {uploaded_by, idempotency_key}, parts "documents" in order). Same checks as the
     screen; the gateway checks again."""
@@ -484,6 +529,8 @@ async def create_case(request: Request) -> Response:
             return error(422, "INVALID_CASE", "case: not valid JSON")
         if not isinstance(meta, dict) or meta.get("uploaded_by") not in ROLES:
             return error(422, "INVALID_CASE", "case.uploaded_by: developer or tto")
+        if (refused := role_refused(user, meta["uploaded_by"])) is not None:
+            return refused
         key = meta.get("idempotency_key")
         if not (isinstance(key, str) and re.fullmatch(r"[A-Za-z0-9_-]{1,128}", key)):
             return error(422, "INVALID_CASE", "case.idempotency_key: [A-Za-z0-9_-]{1,128}")
@@ -501,25 +548,29 @@ async def create_case(request: Request) -> Response:
                 details.append({"index": i, "reason": reason})
             else:
                 files.append((i, up.filename, data))
-        response = await run_in_threadpool(_store_case, request.app.state.cfg.data_dir, meta, files, details)
+        response = await run_in_threadpool(_store_case, request.app.state.cfg.data_dir, meta, files, details, user.id)
     finally:
         await form.close()
     if response.status_code == 201:
-        request.app.state.sender.start(json.loads(response.body)["id"])     # send to the gateway now
+        case_ref = json.loads(response.body)["id"]
+        audit(user, "case.create", case_ref)
+        request.app.state.sender.start(case_ref)     # send to the gateway now
     return response
 
 
 @app.post("/api/cases/{case_ref}/send")
-async def send_case(request: Request, case_ref: str) -> Response:
+async def send_case(request: Request, case_ref: str, user: User = Depends(accounts.require_user)) -> Response:
     """Send a stored case again: {same_key: true} after no answer (the gateway may hold the job), else a
     new assessment with a new Idempotency-Key."""
     try:
         body = json.loads(await read_limited(request) or b"{}")
     except (BodyTooLarge, ValueError):
         body = {}
-    case = db.get_case(case_ref)
+    case = visible_case(user, case_ref)
     if case is None:
-        return error(404, "NOT_FOUND", "No such case.")
+        return error(404, "NOT_FOUND", NO_CASE)
+    if not accounts.can_change(user, case):
+        return owner_only()
     if case["sample"]:
         return error(409, "SAMPLE_CASE", "A sample case is not sent.")
     if case["status"] in ("submitting", "running", "queued") and case_ref in request.app.state.sender.active:
@@ -531,10 +582,11 @@ async def send_case(request: Request, case_ref: str) -> Response:
         _reset_job(case_ref)
         db.update_case(case_ref, now_utc(), clear_error=True, idempotency_key="trlens-" + uuid.uuid4().hex)
     request.app.state.sender.start(case_ref)
+    audit(user, "case.send", case_ref, {"same_key": bool(body.get("same_key"))})
     return JSONResponse(db.get_case(case_ref))
 
 
-def _store_case(data_dir: Path, meta: dict, files: list, details: list) -> Response:
+def _store_case(data_dir: Path, meta: dict, files: list, details: list, owner_id: str | None) -> Response:
     if not details and sum(len(data) for _, _, data in files) > checks.MAX_TOTAL_BYTES:
         # one case is one gateway request: its PDFs together may not pass 80 MiB
         return error(422, "UPLOAD_REJECTED", "Some files were refused.", [{"reason": "err.totalSize"}])
@@ -566,7 +618,7 @@ def _store_case(data_dir: Path, meta: dict, files: list, details: list) -> Respo
             os.replace(stage, target)
 
         case = db.insert_case(title, meta["uploaded_by"], None, now_utc(), docs,
-                              idempotency_key=meta["idempotency_key"], place_files=place)
+                              idempotency_key=meta["idempotency_key"], place_files=place, owner_id=owner_id)
         return JSONResponse(case, status_code=201)
     finally:
         shutil.rmtree(stage, ignore_errors=True)
@@ -589,7 +641,7 @@ def job_problems(job: Any) -> list[str]:
 
 
 @app.patch("/api/cases/{case_ref}")
-async def update_case(request: Request, case_ref: str) -> Response:
+async def update_case(request: Request, case_ref: str, user: User = Depends(accounts.require_user)) -> Response:
     """What the browser learned from the gateway: {job_raw (the response text as received),
     job_location, link_error {code, message, http, retryable}, clear_error, idempotency_key, status}."""
     try:
@@ -600,9 +652,11 @@ async def update_case(request: Request, case_ref: str) -> Response:
         return error(422, "INVALID_UPDATE", "body: a JSON object")
     if not isinstance(body, dict):
         return error(422, "INVALID_UPDATE", "body: a JSON object")
-    case = db.get_case(case_ref)
+    case = visible_case(user, case_ref)
     if case is None:
-        return error(404, "NOT_FOUND", "No such case.")
+        return error(404, "NOT_FOUND", NO_CASE)
+    if not accounts.can_change(user, case):
+        return owner_only()
     if case["sample"]:
         return error(409, "SAMPLE_CASE", "A sample case keeps its sample job.")
     job_raw = body.get("job_raw")
@@ -676,29 +730,31 @@ def review_problems(review: Any, state: Any) -> list[str]:
 
 
 @app.put("/api/cases/{case_ref}/review")
-async def put_review(request: Request, case_ref: str) -> Response:
+async def put_review(request: Request, case_ref: str, user: User = Depends(accounts.require_tto)) -> Response:
     try:
         body = json.loads(await read_limited(request) or b"{}")
     except (BodyTooLarge, ValueError):
         return error(422, "INVALID_REVIEW", "body: a JSON object")
     if not isinstance(body, dict):
         return error(422, "INVALID_REVIEW", "body: a JSON object")
-    case = db.get_case(case_ref)
+    case = visible_case(user, case_ref)
     if case is None:
-        return error(404, "NOT_FOUND", "No such case.")
+        return error(404, "NOT_FOUND", NO_CASE)
     if case["job"] is None or case["status"] in ("queued", "running"):
         return error(409, "NO_RESULT", "The case has no final gateway answer yet.")
     p = review_problems(body.get("review"), body.get("review_state", "in_progress"))
     if p:
         return error(422, "INVALID_REVIEW", "; ".join(p))
-    review = dict(body["review"], saved_at=now_utc())
-    return JSONResponse(db.set_review(case_ref, review, body.get("review_state", "in_progress"), now_utc()))
+    review, state = dict(body["review"], saved_at=now_utc()), body.get("review_state", "in_progress")
+    saved = db.set_review(case_ref, review, state, now_utc(), reviewer_id=user.id)
+    audit(user, "review.save", case_ref, {"review_state": state})
+    return JSONResponse(saved)
 
 
 # ---------------------------------------------------------------- reports (local-reports/)
 
 @app.post("/api/cases/{case_ref}/reports")
-async def save_report(request: Request, case_ref: str) -> Response:
+async def save_report(request: Request, case_ref: str, user: User = Depends(accounts.require_user)) -> Response:
     """{kind: self | reviewed, final: bool, html: the report page made by the screen}. Writes the HTML
     and the JSON (built here from the stored job and review) to local-reports/<case>/."""
     cfg = request.app.state.cfg
@@ -706,11 +762,13 @@ async def save_report(request: Request, case_ref: str) -> Response:
         body = json.loads(await read_limited(request) or b"{}")
     except (BodyTooLarge, ValueError):
         return error(422, "INVALID_REPORT", "body: a JSON object")
-    case = db.get_case(case_ref)
+    case = visible_case(user, case_ref)
     if case is None:
-        return error(404, "NOT_FOUND", "No such case.")
+        return error(404, "NOT_FOUND", NO_CASE)
     if not isinstance(body, dict) or body.get("kind") not in ("self", "reviewed") or not isinstance(body.get("html"), str):
         return error(422, "INVALID_REPORT", "kind: self or reviewed; html: a string")
+    if body["kind"] == "reviewed" and not user.is_tto:
+        return error(403, "TTO_ONLY", "Only an approved TTO officer can save a reviewed report.")
     if case["job"] is None or case["status"] in ("queued", "running"):
         return error(409, "NO_RESULT", "The case has no final gateway answer yet.")
     if body["kind"] == "reviewed" and case["review"] is None:
@@ -731,14 +789,15 @@ async def save_report(request: Request, case_ref: str) -> Response:
         return out
 
     files = await run_in_threadpool(write)
+    audit(user, "report.create", case_ref, {"kind": body["kind"], "final": bool(body.get("final"))})
     return JSONResponse({"folder": str(folder), "files": files, "saved_at": now_utc()}, status_code=201)
 
 
 @app.get("/api/cases/{case_ref}/reports")
-async def list_reports(request: Request, case_ref: str) -> Response:
-    case = db.get_case(case_ref)
+async def list_reports(request: Request, case_ref: str, user: User = Depends(accounts.require_user)) -> Response:
+    case = visible_case(user, case_ref)
     if case is None:
-        return error(404, "NOT_FOUND", "No such case.")
+        return error(404, "NOT_FOUND", NO_CASE)
     folder = report_dir(request.app.state.cfg.reports_dir, case)
     files = sorted((p for p in folder.glob("*") if REPORT_FILE.match(p.name)), key=lambda p: p.name) if folder.is_dir() else []
     return JSONResponse({"folder": str(folder), "reports": [
@@ -748,8 +807,8 @@ async def list_reports(request: Request, case_ref: str) -> Response:
 
 
 @app.get("/api/cases/{case_ref}/reports/{name}")
-async def get_report(request: Request, case_ref: str, name: str) -> Response:
-    case = db.get_case(case_ref)
+async def get_report(request: Request, case_ref: str, name: str, user: User = Depends(accounts.require_user)) -> Response:
+    case = visible_case(user, case_ref)
     if case is None or not REPORT_FILE.match(name):
         return error(404, "NOT_FOUND", "No such report.")
     path = report_dir(request.app.state.cfg.reports_dir, case) / name
@@ -773,16 +832,36 @@ async def json_body(request: Request) -> tuple[Any, Response | None]:
     return await run_in_threadpool(feedback.read_body, raw), None
 
 
+def visible_notes(user: User, assessment_id: str | None) -> list[dict]:
+    """The TTO notes of the cases this user may see."""
+    notes = db.list_feedback(assessment_id)
+    if accounts.sees_all_cases(user):
+        return notes
+    jobs = {c["job_id"] for c in db.list_cases() if c["job_id"] and accounts.can_view(user, c)}
+    return [n for n in notes if n["assessment_id"] in jobs]
+
+
+def note_refused(user: User, feedback_id: str) -> JSONResponse | None:
+    """A note is changed or deleted by the TTO account that wrote it (an admin may too)."""
+    found, author = db.feedback_author(feedback_id)
+    if not found:
+        return error(404, "NOT_FOUND", NO_NOTE)
+    if not user.is_admin and author != user.id:
+        return error(403, "AUTHOR_ONLY", "Only the TTO officer who wrote this note can change it.")
+    return None
+
+
 @app.get("/api/feedback")
-async def list_feedback(assessment_id: str | None = None) -> JSONResponse:
-    return JSONResponse({"feedback": db.list_feedback(assessment_id)})
+async def list_feedback(assessment_id: str | None = None, user: User = Depends(accounts.require_tto)) -> JSONResponse:
+    return JSONResponse({"feedback": visible_notes(user, assessment_id)})
 
 
 @app.get("/api/feedback/export")
-async def export_feedback(fmt: str = Query("json", alias="format"), assessment_id: str | None = None) -> Response:
+async def export_feedback(fmt: str = Query("json", alias="format"), assessment_id: str | None = None,
+                          user: User = Depends(accounts.require_tto)) -> Response:
     if fmt not in ("json", "csv"):
         return error(422, "INVALID_FEEDBACK", "format: json or csv")
-    notes = db.list_feedback(assessment_id)
+    notes = visible_notes(user, assessment_id)
     if fmt == "csv":
         body, media = feedback.export_csv(notes), "text/csv; charset=utf-8"
     else:
@@ -792,7 +871,7 @@ async def export_feedback(fmt: str = Query("json", alias="format"), assessment_i
 
 
 @app.post("/api/feedback")
-async def create_feedback(request: Request) -> Response:
+async def create_feedback(request: Request, user: User = Depends(accounts.require_tto)) -> Response:
     body, refused = await json_body(request)
     if refused:
         return refused
@@ -803,16 +882,23 @@ async def create_feedback(request: Request) -> Response:
     aid = sent["assessment_id"]
     if not isinstance(aid, str) or checks._lone_surrogate(aid):
         return error(404, "NOT_FOUND", NO_ASSESSMENT)
-    outcome, value = db.insert_feedback(sent, problems, now_utc(), lambda: "fb-" + secrets.token_hex(4))
+    case = db.case_of_job(aid)
+    if case is None or not accounts.can_view(user, case):
+        return error(404, "NOT_FOUND", NO_ASSESSMENT)
+    outcome, value = db.insert_feedback(sent, problems, now_utc(), lambda: "fb-" + secrets.token_hex(4),
+                                        author_id=user.id)
     if outcome == "NOT_FOUND":
         return error(404, "NOT_FOUND", NO_ASSESSMENT)
     if outcome == "INVALID":
         return error(422, "INVALID_FEEDBACK", "; ".join(value))
+    audit(user, "feedback.create", case["id"], {"feedback_id": value["feedback_id"]})
     return JSONResponse(value, status_code=201)
 
 
 @app.patch("/api/feedback/{feedback_id}")
-async def update_feedback(request: Request, feedback_id: str) -> Response:
+async def update_feedback(request: Request, feedback_id: str, user: User = Depends(accounts.require_tto)) -> Response:
+    if (not_yours := note_refused(user, feedback_id)) is not None:
+        return not_yours
     body, refused = await json_body(request)
     if refused:
         return refused
@@ -823,11 +909,17 @@ async def update_feedback(request: Request, feedback_id: str) -> Response:
     if problems:
         return error(422, "INVALID_FEEDBACK", "; ".join(problems))
     note = db.update_feedback(feedback_id, fields, now_utc())
-    return JSONResponse(note) if note else error(404, "NOT_FOUND", NO_NOTE)
+    if note is None:
+        return error(404, "NOT_FOUND", NO_NOTE)
+    audit(user, "feedback.update", None, {"feedback_id": feedback_id})
+    return JSONResponse(note)
 
 
 @app.delete("/api/feedback/{feedback_id}")
-async def delete_feedback(feedback_id: str) -> Response:
+async def delete_feedback(feedback_id: str, user: User = Depends(accounts.require_tto)) -> Response:
+    if (not_yours := note_refused(user, feedback_id)) is not None:
+        return not_yours
     if not db.delete_feedback(feedback_id):
         return error(404, "NOT_FOUND", NO_NOTE)
+    audit(user, "feedback.delete", None, {"feedback_id": feedback_id})
     return Response(status_code=204)

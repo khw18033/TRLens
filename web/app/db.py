@@ -236,6 +236,7 @@ def to_case(con: sqlite3.Connection, r: sqlite3.Row) -> dict:
         "idempotency_key": r["idempotency_key"], "job_location": r["job_location"], "job_id": r["job_id"],
         "job": _loads(r["job"]), "result_hash": r["result_hash"], "link_error": _loads(r["link_error"]),
         "review": _loads(r["review"]), "review_state": r["review_state"], "reviewed_at": r["reviewed_at"],
+        "owner_id": r["owner_id"], "reviewer_id": r["reviewer_id"],
         "documents": _documents(con, r["id"]),
     }
 
@@ -258,17 +259,19 @@ def job_text(case_ref: str) -> str | None:
 
 
 def insert_case(title: str, uploaded_by: str, sample: str | None, now: str, docs: list[dict],
-                idempotency_key: str | None = None, job_raw: str | None = None, place_files=None) -> dict:
+                idempotency_key: str | None = None, job_raw: str | None = None, place_files=None,
+                owner_id: str | None = None) -> dict:
     """Stores a new case with its documents in one transaction. job_raw: the PublicJob text of a
-    sample case (stored as it is). place_files(case_ref) moves uploaded PDFs into place."""
+    sample case (stored as it is). place_files(case_ref) moves uploaded PDFs into place. owner_id: the
+    account that uploaded it (None while accounts are off)."""
     job = json.loads(job_raw) if job_raw is not None else None
     status = status_of(job) if job else "submitting"
     with tx() as con:
         cur = con.execute(
             "INSERT INTO cases (id, title, uploaded_by, sample, created_at, updated_at, status, idempotency_key,"
-            " job_id, job, result_hash) VALUES ('', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            " job_id, job, result_hash, owner_id) VALUES ('', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (title, uploaded_by, sample, now, now, status, idempotency_key,
-             job.get("job_id") if job else None, job_raw, result_hash(job) if job else None))
+             job.get("job_id") if job else None, job_raw, result_hash(job) if job else None, owner_id))
         case_ref = f"c{cur.lastrowid}"
         con.execute("UPDATE cases SET id = ? WHERE seq = ?", (case_ref, cur.lastrowid))
         if sample and job:
@@ -333,10 +336,12 @@ def set_status(case_ref: str, status: str, now: str) -> None:
         con.execute("UPDATE cases SET status = ?, updated_at = ? WHERE id = ? AND job IS NULL", (status, now, case_ref))
 
 
-def set_review(case_ref: str, review: dict, state: str, now: str) -> dict | None:
+def set_review(case_ref: str, review: dict, state: str, now: str, reviewer_id: str | None = None) -> dict | None:
     with tx() as con:
-        cur = con.execute("UPDATE cases SET review = ?, review_state = ?, reviewed_at = ?, updated_at = ? WHERE id = ?",
-                          (json.dumps(review, ensure_ascii=False), state, now if state == "done" else None, now, case_ref))
+        cur = con.execute("UPDATE cases SET review = ?, review_state = ?, reviewed_at = ?, updated_at = ?,"
+                          " reviewer_id = ? WHERE id = ?",
+                          (json.dumps(review, ensure_ascii=False), state, now if state == "done" else None, now,
+                           reviewer_id, case_ref))
         if cur.rowcount != 1:
             return None
         return to_case(con, con.execute("SELECT * FROM cases WHERE id = ?", (case_ref,)).fetchone())
@@ -363,8 +368,17 @@ def _note(r: sqlite3.Row) -> dict:
     return note
 
 
-def insert_feedback(sent: dict, problems: list[str], now: str, new_id) -> tuple[str, Any]:
-    """("ok", note), ("NOT_FOUND", None) when no case has this job, or ("INVALID", problems)."""
+def case_of_job(job_id: str) -> dict | None:
+    """The case a TTO note of this assessment belongs to (as insert_feedback finds it): {id, owner_id}."""
+    with tx() as con:
+        r = con.execute("SELECT id, owner_id FROM cases WHERE job_id = ? AND job IS NOT NULL"
+                        " ORDER BY seq DESC LIMIT 1", (job_id,)).fetchone()
+        return None if r is None else {"id": r["id"], "owner_id": r["owner_id"]}
+
+
+def insert_feedback(sent: dict, problems: list[str], now: str, new_id, author_id: str | None = None) -> tuple[str, Any]:
+    """("ok", note), ("NOT_FOUND", None) when no case has this job, or ("INVALID", problems). author_id:
+    the TTO account writing it (None while accounts are off); stored, not part of the note's fields."""
     with tx() as con:
         c = con.execute("SELECT id, job, result_hash FROM cases WHERE job_id = ? AND job IS NOT NULL"
                         " ORDER BY seq DESC LIMIT 1", (sent["assessment_id"],)).fetchone()
@@ -396,6 +410,7 @@ def insert_feedback(sent: dict, problems: list[str], now: str, new_id) -> tuple[
                 continue
         else:
             raise RuntimeError("no free feedback_id")
+        con.execute("UPDATE feedback SET author_id = ? WHERE seq = ?", (author_id, cur.lastrowid))
         return "ok", _note(con.execute("SELECT * FROM feedback WHERE seq = ?", (cur.lastrowid,)).fetchone())
 
 
@@ -406,6 +421,13 @@ def list_feedback(assessment_id: str | None) -> list[dict]:
         else:
             rows = con.execute("SELECT * FROM feedback ORDER BY seq")
         return [_note(r) for r in rows]
+
+
+def feedback_author(feedback_id: str) -> tuple[bool, str | None]:
+    """(whether the note exists, the account that wrote it)."""
+    with tx() as con:
+        r = con.execute("SELECT author_id FROM feedback WHERE feedback_id = ?", (feedback_id,)).fetchone()
+        return (False, None) if r is None else (True, r["author_id"])
 
 
 def update_feedback(feedback_id: str, fields: dict, now: str) -> dict | None:
