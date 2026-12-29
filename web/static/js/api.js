@@ -1,17 +1,25 @@
 // Calls to the local TRLens server (web/app/main.py): the store of cases, PDFs, reviews and reports.
 // The TRLens server sends the PDFs to the assessment gateway and stores its answer (web/app/assess.py).
+// With accounts (accounts "server") every change carries the session's CSRF token (auth.js sets it from
+// GET /api/me), and an answer "sign in required" while the screen is in use hands over to auth.js.
 const enc = encodeURIComponent;
+let csrf = "", onSignedOut = () => {};
+export function setCsrf(token){ csrf = token || ""; }
+export function whenSignedOut(fn){ onSignedOut = fn; }
 
 async function call(method, url, body){
   let res;
+  const headers = {};
+  if (body && !(body instanceof FormData)) headers["Content-Type"] = "application/json";
+  if (csrf && method !== "GET") headers["X-TRLens-CSRF"] = csrf;
   try {
-    res = await fetch(url, {method, body,
-      headers: body && !(body instanceof FormData) ? {"Content-Type": "application/json"} : undefined});
+    res = await fetch(url, {method, body, headers});
   } catch (e){
     throw Object.assign(new Error("network error"), {status: 0, code: "NETWORK", details: null});
   }
   let data = null;
   try { data = await res.json(); } catch (e) {}
+  if (res.status === 401 && data?.code === "SIGN_IN_REQUIRED" && csrf) onSignedOut();
   if (!res.ok){
     const err = new Error(data?.message || `${res.status} ${res.statusText}`);
     Object.assign(err, {status: res.status, code: data?.code || null, details: data?.details || null});
@@ -22,6 +30,13 @@ async function call(method, url, body){
 
 export const api = {
   settings: () => call("GET", "/api/settings"),
+  me: () => call("GET", "/api/me"),
+  signup: fields => call("POST", "/api/auth/signup", JSON.stringify(fields)),
+  login: (email, password) => call("POST", "/api/auth/login", JSON.stringify({email, password})),
+  logout: () => call("POST", "/api/auth/logout"),
+  adminUsers: async () => (await call("GET", "/api/admin/users")).users,
+  adminAction: (id, action) => call("PATCH", `/api/admin/users/${enc(id)}`, JSON.stringify({action})),
+  adminResetPassword: async id => (await call("POST", `/api/admin/users/${enc(id)}/password`)).password,
   samples: async () => (await call("GET", "/api/samples")).samples,
   openSample: (name, role) => call("POST", `/api/samples/${enc(name)}`, JSON.stringify({uploaded_by: role})),
   listCases: async () => (await call("GET", "/api/cases")).cases,

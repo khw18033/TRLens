@@ -2,11 +2,11 @@
 // headless Chrome is driven through the DevTools protocol. It starts the TRLens server and the fake
 // gateway itself, with a temporary data and reports folder.
 //
-//   node web/tests/e2e.mjs [--chrome <path>] [--only samples,live,roles,review,reports] [--keep]
+//   node web/tests/e2e.mjs [--chrome <path>] [--only samples,live,roles,review,reports,accounts] [--keep]
 //
 // Pass: every check below, no uncaught page error, and no request to a host other than the TRLens server
 // and the (fake) gateway.
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync, readFileSync, existsSync, readdirSync, copyFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve, dirname } from "node:path";
@@ -20,7 +20,7 @@ const CHROME = args.chrome || ["C:/Program Files/Google/Chrome/Application/chrom
   "/usr/bin/google-chrome", "/usr/bin/chromium", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"].find(existsSync);
 const PY = [join(WEB, ".venv", "Scripts", "python.exe"), join(WEB, ".venv", "bin", "python")].find(existsSync) || "python";
 const ONLY = args.only ? new Set(args.only.split(",")) : null;
-const APP_PORT = 18090, GW_PORT = 18081, SAMPLE_PORT = 18092;
+const APP_PORT = 18090, GW_PORT = 18081, SAMPLE_PORT = 18092, ACCT_PORT = 18093;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 // ------------------------------------------------------------------------------ servers
@@ -47,6 +47,17 @@ writeFileSync(join(tmp, "config_sample.json"), JSON.stringify({gateway_url: "", 
 const linkSample = run(PY, ["-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", String(SAMPLE_PORT)],
   {TRLENS_SETTINGS: join(tmp, "config_sample.json"), TRLENS_SAMPLES: "1"});
 const SBASE = `http://127.0.0.1:${SAMPLE_PORT}/`;
+// a third TRLens server with accounts "server" and its own store; the first administrator is made first,
+// as on a real server (python -m app.accounts create-admin)
+const ACCT_PW = "e2e password 123";
+writeFileSync(join(tmp, "config_accounts.json"), JSON.stringify({gateway_url: `http://127.0.0.1:${GW_PORT}`, accounts: "server",
+  data_dir: join(tmp, "adata"), reports_dir: join(tmp, "areports"), fixtures_dir: FIX}));
+const made = spawnSync(PY, ["-m", "app.accounts", "create-admin", "--email", "admin@example.org", "--name", "Admin", "--password-stdin"],
+  {cwd: WEB, input: ACCT_PW + "\n", env: {...process.env, TRLENS_SETTINGS: join(tmp, "config_accounts.json")}, encoding: "utf8"});
+if (made.status !== 0) console.error("create-admin failed:", made.stdout, made.stderr);
+const linkAcct = run(PY, ["-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", String(ACCT_PORT)],
+  {TRLENS_SETTINGS: join(tmp, "config_accounts.json")});
+const ABASE = `http://127.0.0.1:${ACCT_PORT}/`;
 
 // ------------------------------------------------------------------------------ minimal CDP client
 async function launch(){
@@ -499,9 +510,103 @@ try {
     });
   }
 
+  // - accounts (a third server, accounts "server")
+  if (!ONLY || ONLY.has("accounts")){
+    const shown = sel => `(() => { const e = document.querySelector(${JSON.stringify(sel)}); return !!e && e.offsetParent !== null; })()`;
+    const fill = (id, v) => ev(`(() => { const e = document.getElementById(${JSON.stringify(id)}); e.value = ${JSON.stringify(v)}; return true; })()`);
+    const gate = async () => {
+      await send("Page.navigate", {url: ABASE + "?lang=en"});
+      await until(`document.readyState === "complete" && document.body.dataset.auth`, 15000, "accounts page");
+      await sleep(300);
+    };
+    const signIn = async (email, pw = ACCT_PW) => {
+      await gate();
+      await until(shown("#loginForm"), 5000, "sign-in form");
+      await fill("liEmail", email); await fill("liPw", pw);
+      await ev(`document.getElementById("loginForm").requestSubmit(), true`);
+      await until(`document.body.dataset.auth === "in" && document.getElementById("acctName").textContent`, 10000, "signed in as " + email);
+      await sleep(400);
+    };
+    const signUp = async (email, name, type) => {
+      await gate();
+      await click("#authTabUp");
+      await fill("suEmail", email); await fill("suName", name); await fill("suOrg", "Hanbat");
+      await fill("suPw", ACCT_PW); await fill("suPw2", ACCT_PW);
+      await click(`input[name="suType"][value="${type}"]`);
+      await ev(`document.getElementById("signupForm").requestSubmit(), true`);
+      await until(`document.body.dataset.auth === "in"`, 10000, "signed up as " + email);
+      await sleep(400);
+    };
+    const signOut = async () => {
+      await click("#acctBtn"); await click('#acctList [data-acct="signout"]');
+      await until(`document.body.dataset.auth === "out"`, 10000, "signed out");
+    };
+    const menu = async () => { await click("#acctBtn"); const m = await text("#acctList"); await click("#acctBtn"); return m; };
+
+    await check("accounts: the sign-in screen replaces the page; there is no PIN button", async () => {
+      await waitHttp(ABASE + "api/settings");
+      await gate();
+      assert(await ev(shown("#authGate")) && !(await ev(shown("#stepUpload"))), "sign-in screen not shown instead of the page");
+      assert(!(await ev(shown("#roleBtn"))) && !(await ev(shown("#acctMenu"))), "role button or account menu shown before sign-in");
+      assert(await ev(shown("#authTabUp")), "sign-up not offered");
+    });
+    await check("accounts: a wrong password is refused with a message, and no session starts", async () => {
+      await gate();
+      await fill("liEmail", "admin@example.org"); await fill("liPw", "not the password");
+      await ev(`document.getElementById("loginForm").requestSubmit(), true`);
+      await until(`/not right/.test(document.getElementById("liErr").textContent)`, 5000, "error message");
+      assert(await ev(`document.body.dataset.auth === "out"`), "signed in with a wrong password");
+    });
+    await check("accounts: a developer signs up and uses the page; no TTO button, uploads are its own", async () => {
+      await signUp("dev@example.org", "Dev One", "developer");
+      assert(await ev(shown("#stepUpload")) && !(await ev(shown("#authGate"))), "the page did not open after sign-up");
+      assert(await text("#acctName") === "Dev One", "account name not shown");
+      assert(!(await ev(shown("#roleBtn"))), "a developer account has the TTO button");
+      assert(/Technology developer/.test(await menu()), "the menu does not show the account type");
+      await setFiles([join(WEB, "tests", "pdfs", "ok_short.pdf")]);
+      await until(`!document.getElementById("startBtn").disabled`, 10000, "start enabled");
+      await click("#startBtn");
+      await until(`document.querySelectorAll("#queue .qitem").length >= 1`, 15000, "the case listed");
+      const r = await ev(`fetch("/api/cases").then(r => r.json())`);
+      assert(r.cases.length === 1 && r.cases[0].owner_id, "the case has no owner: " + JSON.stringify(r.cases.map(c => c.owner_id)));
+      await signOut();
+    });
+    await check("accounts: a TTO request waits for the administrator, who approves it in the account list", async () => {
+      await signUp("tto@example.org", "Tto One", "tto");
+      assert(!(await ev(shown("#roleBtn"))), "a waiting TTO request already has the TTO button");
+      assert(/waits for an administrator/.test(await menu()), "the waiting state is not shown");
+      await signOut();
+      await signIn("admin@example.org");
+      await click("#acctBtn"); await click('#acctList [data-acct="admin"]');
+      await until(`document.getElementById("adminDlg").open && document.querySelector('#adminBody [data-act="approve_tto"]')`, 10000, "account list");
+      assert(/1 TTO officer request/.test(await text("#adminBody")), "the waiting request is not counted");
+      await click('#adminBody [data-act="approve_tto"]');
+      await until(`!document.querySelector('#adminBody [data-act="approve_tto"]') && /Remove TTO role/.test(document.getElementById("adminBody").innerText)`, 10000, "approved");
+      await ev(`document.getElementById("adminDlg").close(), true`);
+      await signOut();
+      await signIn("tto@example.org");
+      assert(await ev(shown("#roleBtn")), "the approved TTO has no TTO button");
+      await click("#roleBtn");
+      await until(`document.body.dataset.role === "tto"`, 5000, "TTO screen");
+      assert(!(await ev(`document.getElementById("pinDlg").open`)), "the PIN was asked with accounts");
+      await ev(`(() => { const b = document.getElementById("qToggle"); if (b && b.getAttribute("aria-expanded") !== "true") b.click(); return true; })()`);
+      // the TTO screen lists the cases as table rows, with who uploaded them
+      await until(`document.querySelectorAll("#queue .qrow").length >= 1 && /Developer/.test(document.getElementById("queue").innerText)`,
+        10000, "the TTO sees the developer's case");
+    });
+    await check("accounts: when the session ends, the next request returns to the sign-in screen with a note", async () => {
+      await send("Network.clearBrowserCookies");
+      await ev(`import("/static/js/api.js").then(m => m.api.listCases()).catch(() => 0).then(() => true)`);
+      await until(`document.readyState === "complete" && document.body.dataset.auth === "out"`, 10000, "back to sign-in");
+      await until(`/session ended/.test(document.getElementById("authNote").textContent)`, 5000, "the note");
+      await send("Page.navigate", {url: BASE + "?lang=en"});
+      await sleep(800);
+    });
+  }
+
   await check("no page errors, and the browser talks only to the TRLens server (it never calls the gateway)", async () => {
     assert(!errors.length, errors.join("\n"));
-    const allowed = new Set([`127.0.0.1:${APP_PORT}`, `127.0.0.1:${SAMPLE_PORT}`]);
+    const allowed = new Set([`127.0.0.1:${APP_PORT}`, `127.0.0.1:${SAMPLE_PORT}`, `127.0.0.1:${ACCT_PORT}`]);
     const other = [...hosts].filter(h => !allowed.has(h));
     assert(!other.length, "hosts: " + other.join(", "));
   });

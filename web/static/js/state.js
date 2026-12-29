@@ -4,7 +4,10 @@
 
 export const S = {
   lang: "en",
-  role: "developer",    // developer | tto (one app, no accounts: PPT "two users, in one workflow")
+  role: "developer",    // developer | tto: the screen shown (one app: PPT "two users, in one workflow")
+  accounts: "off",      // off: no accounts, the demo PIN opens TTO mode | server: signed-in accounts (auth.js)
+  me: null,             // accounts "server": GET /api/me's user {id, role, email, display_name, tto_status}
+  allowSignup: false,   // accounts "server": the sign-in screen offers to create an account
   gw: {url: null, cfg: null, cfgErr: null, err: null},   // cfg: the gateway's GET /stage2/v1/config (via /api/gateway)
   sampleMode: false,    // the server was started in sample mode (scripts/start_sample.sh): sample jobs only
   samples: [],          // GET /api/samples in sample mode
@@ -30,6 +33,8 @@ export const isFinal = c => !!c && ["completed", "abstained", "failed", "error"]
 // The criteria view: a finished job whose result has an assessment (completed or abstained).
 export const hasResult = c => !!(c && c.result && (c.status === "completed" || c.status === "abstained"));
 export const canReview = c => S.role === "tto" && isFinal(c) && !!c.result;
+// accounts "server": an account with the TTO functions (an approved TTO officer or an administrator)
+export const ttoAccount = () => ["tto", "admin"].includes(S.me?.role);
 export const docOf = (c, id) => c?.docs.find(d => d.document_id === id || d.local_id === id)
   || {document_id: id, local_id: null, name: id, title: id, pages: null, available: false};
 

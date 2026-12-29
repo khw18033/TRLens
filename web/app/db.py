@@ -511,3 +511,27 @@ def audit(now: str, user_id: str | None, action: str, case_ref: str | None = Non
     with tx() as con:
         con.execute("INSERT INTO audit_log (at, user_id, action, case_ref, detail) VALUES (?, ?, ?, ?, ?)",
                     (now, user_id, action, case_ref, None if detail is None else json.dumps(detail, ensure_ascii=False)))
+
+
+def list_users() -> list[dict]:
+    with tx() as con:
+        return [{k: r[k] for k in USER_FIELDS} for r in con.execute("SELECT * FROM users ORDER BY seq")]
+
+
+def get_user(user_id: str) -> dict | None:
+    with tx() as con:
+        r = con.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
+        return None if r is None else {k: r[k] for k in USER_FIELDS}
+
+
+def update_user(user_id: str, fields: dict, now: str, end_sessions: bool = False) -> dict | None:
+    """Changes an account (role, tto_status, disabled, password_hash). end_sessions: sign it out everywhere."""
+    with tx() as con:
+        sets = [f"{k} = ?" for k in fields] + ["updated_at = ?"]
+        cur = con.execute(f"UPDATE users SET {', '.join(sets)} WHERE id = ?", (*fields.values(), now, user_id))
+        if cur.rowcount != 1:
+            return None
+        if end_sessions:
+            con.execute("DELETE FROM sessions WHERE user_id = ?", (user_id,))
+        r = con.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
+        return {k: r[k] for k in USER_FIELDS}

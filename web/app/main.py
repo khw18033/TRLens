@@ -204,7 +204,7 @@ async def settings(request: Request) -> JSONResponse:
     sample mode (scripts/start_sample.sh), and the accounts mode (off: no sign-in; server: sign-in)."""
     cfg = request.app.state.cfg
     return JSONResponse({"gateway_url": cfg.gateway_url, "ui_version": UI_VERSION, "samples": cfg.samples,
-                         "accounts": cfg.accounts})
+                         "accounts": cfg.accounts, "allow_signup": cfg.accounts == "server" and cfg.allow_signup})
 
 
 # ---------------------------------------------------------------- accounts (accounts "server")
@@ -317,6 +317,61 @@ async def logout(request: Request) -> Response:
 async def me(request: Request, user: User = Depends(accounts.require_user)) -> JSONResponse:
     """The user of this screen and the CSRF token to send with every change. Accounts off: the LOCAL user."""
     return JSONResponse({"accounts": request.app.state.cfg.accounts, "user": user.public()})
+
+
+# ---------------------------------------------------------------- account administration (admin only)
+
+ADMIN_ACTIONS = ("approve_tto", "reject_tto", "disable", "enable")
+
+
+@app.get("/api/admin/users")
+async def admin_users(request: Request, user: User = Depends(accounts.require_admin)) -> Response:
+    if (off := _server_only(request)) is not None:
+        return off
+    return JSONResponse({"users": db.list_users()})
+
+
+@app.patch("/api/admin/users/{user_id}")
+async def admin_update_user(request: Request, user_id: str, user: User = Depends(accounts.require_admin)) -> Response:
+    """{action: approve_tto | reject_tto | disable | enable}. approve_tto gives the TTO role (design 5.1);
+    reject_tto refuses a request or takes an approved TTO role back. A change takes effect at the
+    account's next request: the role is read from the account, not from the session."""
+    if (off := _server_only(request)) is not None:
+        return off
+    body, bad = await _json_object(request, "INVALID_ACTION")
+    if bad is not None:
+        return bad
+    action = body.get("action")
+    if action not in ADMIN_ACTIONS:
+        return error(422, "INVALID_ACTION", "action: " + ", ".join(ADMIN_ACTIONS))
+    target = db.get_user(user_id)
+    if target is None:
+        return error(404, "NOT_FOUND", "No such account.")
+    if action in ("approve_tto", "reject_tto") and target["role"] == "admin":
+        return error(409, "ADMIN_ACCOUNT", "An administrator holds the TTO functions already.")
+    if action == "disable" and target["id"] == user.id:
+        return error(409, "SELF", "You cannot disable your own account.")
+    fields = {"approve_tto": {"role": "tto", "tto_status": "approved"},
+              "reject_tto": {"role": "developer", "tto_status": "rejected"},
+              "disable": {"disabled": 1}, "enable": {"disabled": 0}}[action]
+    updated = db.update_user(user_id, fields, now_utc(), end_sessions=action == "disable")
+    audit(user, f"user.{action}", None, {"user": user_id})
+    return JSONResponse(updated)
+
+
+@app.post("/api/admin/users/{user_id}/password")
+async def admin_reset_password(request: Request, user_id: str, user: User = Depends(accounts.require_admin)) -> Response:
+    """A temporary password for an account that lost its own (no e-mail is sent: design 4). It is shown to
+    the administrator once and signs the account out everywhere."""
+    if (off := _server_only(request)) is not None:
+        return off
+    if db.get_user(user_id) is None:
+        return error(404, "NOT_FOUND", "No such account.")
+    password = secrets.token_urlsafe(9)                     # 12 characters
+    password_hash = await run_in_threadpool(accounts.hash_password, password)
+    db.update_user(user_id, {"password_hash": password_hash}, now_utc(), end_sessions=True)
+    audit(user, "user.reset_password", None, {"user": user_id})
+    return JSONResponse({"password": password})
 
 
 # ---------------------------------------------------------------- permissions of the routes (design 5.3)

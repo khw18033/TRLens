@@ -41,10 +41,65 @@
         <button type="button" data-lang="hi" lang="hi" aria-pressed="false">हिन्दी</button>
       </div>
     </div>
-    <!-- developer: opens TTO mode after the officer PIN; TTO mode: shows the mode and goes back (role.js) -->
+    <!-- accounts "server": the signed-in account and its menu (auth.js) -->
+    <div class="acct" id="acctMenu" hidden>
+      <button type="button" class="acct-btn" id="acctBtn" aria-haspopup="true" aria-expanded="false" aria-controls="acctList" data-i18n-title="acct.menu">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>
+        <span id="acctName"></span>
+        <svg class="caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+      </button>
+      <div class="acct-list" id="acctList" hidden></div>
+    </div>
+    <!-- developer: opens TTO mode (accounts off: after the officer PIN); TTO mode: shows the mode and goes back (role.js) -->
     <button type="button" class="rolebtn" id="roleBtn" aria-pressed="false">TTO officer</button>
   </div>
 </header>
+
+<!-- ======================= SIGN IN (accounts "server") ======================= -->
+<!-- shown instead of the page until signed in (auth.js); the server checks the account on every request -->
+<section class="auth" id="authGate" aria-labelledby="au-title" hidden>
+  <div class="auth-card card">
+    <h1 id="au-title" data-i18n="auth.title">Sign in to TRLens</h1>
+    <p class="muted small" data-i18n="auth.sub">Assessments on this server are kept per account.</p>
+    <p class="auth-note" id="authNote" role="status" hidden></p>
+    <div class="auth-tabs" role="tablist">
+      <button type="button" role="tab" id="authTabIn" aria-selected="true" aria-controls="loginForm" data-i18n="auth.signIn">Sign in</button>
+      <button type="button" role="tab" id="authTabUp" aria-selected="false" aria-controls="signupForm" data-i18n="auth.signUp">Create account</button>
+    </div>
+    <form id="loginForm" role="tabpanel">
+      <div class="field"><label for="liEmail" data-i18n="auth.email">E-mail</label>
+        <input type="email" id="liEmail" autocomplete="username" maxlength="254" required></div>
+      <div class="field"><label for="liPw" data-i18n="auth.password">Password</label>
+        <input type="password" id="liPw" autocomplete="current-password" maxlength="256" required></div>
+      <p class="pin-err" id="liErr" role="alert" aria-live="assertive"></p>
+      <button type="submit" class="btn primary auth-go" data-i18n="auth.signInBtn">Sign in</button>
+      <p class="muted small" data-i18n="auth.forgot">Forgot your password? Ask the administrator of this server for a temporary one.</p>
+    </form>
+    <form id="signupForm" role="tabpanel" hidden>
+      <div class="field"><label for="suEmail" data-i18n="auth.email">E-mail</label>
+        <input type="email" id="suEmail" autocomplete="username" maxlength="254" required></div>
+      <div class="field"><label for="suName" data-i18n="auth.name">Name</label>
+        <input type="text" id="suName" autocomplete="name" maxlength="100" required></div>
+      <div class="field"><label for="suOrg" data-i18n="auth.org">Organization (optional)</label>
+        <input type="text" id="suOrg" autocomplete="organization" maxlength="200">
+        <div class="help" data-i18n="auth.orgHelp">Helps the administrator approve a TTO officer account.</div></div>
+      <div class="field"><label for="suPw" data-i18n="auth.password">Password</label>
+        <input type="password" id="suPw" autocomplete="new-password" maxlength="256" required>
+        <div class="help" data-i18n="auth.pwHelp">At least 10 characters.</div></div>
+      <div class="field"><label for="suPw2" data-i18n="auth.pw2">Password again</label>
+        <input type="password" id="suPw2" autocomplete="new-password" maxlength="256" required></div>
+      <fieldset class="auth-type">
+        <legend data-i18n="auth.type">Account type</legend>
+        <label><input type="radio" name="suType" value="developer" checked>
+          <span><b data-i18n="auth.typeDev">Technology developer</b><small data-i18n="auth.typeDevHelp">Upload reports and read the AI self-assessment.</small></span></label>
+        <label><input type="radio" name="suType" value="tto">
+          <span><b data-i18n="auth.typeTto">TTO officer</b><small data-i18n="auth.typeTtoHelp">Review assessments. You can use the TTO functions after an administrator approves the account; until then it works as a developer account.</small></span></label>
+      </fieldset>
+      <p class="pin-err" id="suErr" role="alert" aria-live="assertive"></p>
+      <button type="submit" class="btn primary auth-go" data-i18n="auth.signUpBtn">Create account</button>
+    </form>
+  </div>
+</section>
 
 <!-- feedback mode bar -->
 <div class="fbbar fb-ui" id="fbBar" hidden>
@@ -257,6 +312,18 @@
       <p class="pin-note" data-i18n="pin.note">Demo access check</p>
     </div>
   </form>
+</dialog>
+
+<!-- ======================= ACCOUNTS (administrator, accounts "server") ======================= -->
+<dialog class="crit-dlg admin-dlg" id="adminDlg" aria-labelledby="ad-title">
+  <div class="d-head">
+    <h2 id="ad-title" data-i18n="adm.title">Accounts</h2>
+    <button type="button" class="iconbtn" data-close aria-label="Close" data-i18n-aria="a.close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  </div>
+  <div class="crit-body">
+    <p class="muted small" data-i18n="adm.help">Approve TTO officer requests, disable accounts, or give a temporary password. A change applies at the account's next action.</p>
+    <div id="adminBody"></div>
+  </div>
 </dialog>
 
 <!-- ======================= CONTENTS ======================= -->

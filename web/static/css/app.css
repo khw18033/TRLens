@@ -686,3 +686,52 @@ body[data-src="sample"] .live-only, body:not([data-src="sample"]) .sample-only{d
 .need{margin:10px 0;padding:10px 12px;border-left:3px solid #7c5cd6;background:#f6f3ff;border-radius:6px}
 .need .need-doc{margin:4px 0 0}
 .need-next{margin-top:10px;padding:8px 10px;background:#f6f3ff;border-radius:6px}
+
+/* accounts (accounts "server", auth.js): sign-in screen in place of the page, account menu, account list */
+body[data-auth="out"] .page,body[data-auth="out"] .toc,body[data-auth="out"] .toc-fab,body[data-auth="out"] #roleBtn,
+body[data-auth="out"] #notesBtn,body[data-auth="out"] #modeName,body[data-auth="out"] .fbbar,body[data-auth="out"] .ttobar{display:none!important}
+.auth{display:flex;justify-content:center;padding:48px 16px 64px}
+.auth[hidden]{display:none}
+.auth-card{width:min(460px,100%)}
+.auth-card h1{margin:0 0 4px;font-size:24px}
+.auth-note{margin:12px 0 0;padding:8px 12px;border-radius:8px;background:var(--bad-soft);color:var(--bad-ink);font-size:var(--fs-min);font-weight:600}
+.auth-note[hidden]{display:none}
+.auth-tabs{display:flex;gap:4px;margin:18px 0 14px;border-bottom:1px solid var(--line)}
+.auth-tabs button{border:0;background:none;padding:8px 12px;margin-bottom:-1px;border-bottom:2px solid transparent;font-weight:600;color:var(--ink-2);cursor:pointer}
+.auth-tabs button[aria-selected="true"]{color:var(--brand);border-bottom-color:var(--brand)}
+.auth-tabs button[hidden]{display:none}
+.auth form .field{margin-bottom:12px}
+.auth form[hidden]{display:none}
+.auth-go{width:100%;margin:4px 0 10px}
+.auth-type{border:1px solid var(--line);border-radius:10px;padding:8px 12px 10px;margin:0 0 6px}
+.auth-type legend{font-size:var(--fs-min);font-weight:600;color:var(--ink-2);padding:0 4px}
+.auth-type label{display:flex;gap:10px;align-items:flex-start;padding:6px 0;cursor:pointer}
+.auth-type input{margin-top:4px}
+.auth-type span{display:flex;flex-direction:column}
+.auth-type small{color:var(--ink-2);font-size:var(--fs-min)}
+.acct{position:relative}
+.acct[hidden]{display:none}
+.acct-btn{display:inline-flex;align-items:center;gap:6px;white-space:nowrap;max-width:220px;border:1px solid rgba(255,255,255,.3);background:none;color:#fff;border-radius:999px;padding:5px 10px 5px 12px;font-size:var(--fs-min);cursor:pointer}
+.acct-btn #acctName{overflow:hidden;text-overflow:ellipsis}
+.acct-btn:hover,.acct-btn[aria-expanded="true"]{background:rgba(255,255,255,.12)}
+.acct-btn svg{width:16px;height:16px;flex:none}
+.acct-btn .caret{width:14px;height:14px;opacity:.8}
+.acct-list{position:absolute;right:0;top:calc(100% + 6px);z-index:50;width:280px;display:flex;flex-direction:column;gap:2px;padding:8px;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.18);color:var(--ink)}
+.acct-list[hidden]{display:none}
+.acct-who{display:flex;flex-direction:column;gap:2px;padding:4px 8px 8px;border-bottom:1px solid var(--line);margin-bottom:4px;font-size:var(--fs-min)}
+.acct-who span{color:var(--ink-2);overflow-wrap:anywhere}
+.acct-who .acct-role{align-self:flex-start;margin-top:4px}
+.acct-note{margin:2px 8px 6px;font-size:var(--fs-min);color:var(--ink-2)}
+.acct-list button{text-align:left;border:0;background:none;border-radius:8px;padding:7px 10px;font-size:var(--fs-min);color:var(--ink);cursor:pointer}
+.acct-list button:hover{background:var(--gray-soft)}
+.topbar .acct-list :focus-visible{outline-color:var(--brand)}
+dialog.admin-dlg{width:min(980px,100vw - 24px)}
+.adm-waiting{margin:0 0 8px;font-weight:600;color:var(--brand)}
+.adm-table{width:100%;border-collapse:collapse;font-size:var(--fs-min)}
+.adm-table th{text-align:left;font-weight:600;color:var(--ink-2);border-bottom:1px solid var(--line-2);padding:6px 8px}
+.adm-table td{border-bottom:1px solid var(--line);padding:8px;vertical-align:top}
+.adm-table tr.off td{color:var(--ink-3)}
+.adm-acts{display:flex;flex-wrap:wrap;gap:6px}
+.adm-acts .btn.danger{color:var(--bad-ink)}
+.adm-temp td{background:#fff8e1}
+.adm-temp code{font-family:var(--mono);font-size:15px;padding:2px 6px;background:#fff;border:1px solid var(--line-2);border-radius:6px;user-select:all}

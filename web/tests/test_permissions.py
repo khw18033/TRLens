@@ -104,7 +104,7 @@ def upload(role: str) -> dict:
 
 
 # Per route: (method, path, request keywords, expected status per user: anon, owner, other, pending, tto, tto2, admin).
-# {a}: case A (owner's), {legacy}: case L (no owner), {note}: tto's note, {job}: case A's job id.
+# {a}: case A (owner's), {legacy}: case L (no owner), {note}: tto's note, {pending}/{other}: those accounts.
 TABLE = [
     ("GET", "/api/me", {}, (401, 200, 200, 200, 200, 200, 200)),
     ("GET", "/api/samples", {}, (401, 404, 404, 404, 404, 404, 404)),          # no sample mode with accounts
@@ -132,6 +132,9 @@ TABLE = [
     ("POST", "/api/feedback", "note", (401, 403, 403, 403, 201, 201, 201)),
     ("PATCH", "/api/feedback/{note}", {"json": {"note": "Changed."}}, (401, 403, 403, 403, 200, 403, 200)),
     ("DELETE", "/api/feedback/{note}", {}, (401, 403, 403, 403, 204, 403, 204)),
+    ("GET", "/api/admin/users", {}, (401, 403, 403, 403, 403, 403, 200)),
+    ("PATCH", "/api/admin/users/{pending}", {"json": {"action": "approve_tto"}}, (401, 403, 403, 403, 403, 403, 200)),
+    ("POST", "/api/admin/users/{other}/password", {}, (401, 403, 403, 403, 403, 403, 200)),
 ]
 CASES = [pytest.param(m, p, kw, who, codes[i], id=f"{m} {p} {kw if isinstance(kw, str) else ''} as {who}")
          for m, p, kw, codes in TABLE for i, who in enumerate(WHO)]
@@ -139,7 +142,8 @@ CASES = [pytest.param(m, p, kw, who, codes[i], id=f"{m} {p} {kw if isinstance(kw
 
 @pytest.mark.parametrize("method, path, kw, who, expected", CASES)
 def test_permission_table(world, method, path, kw, who, expected):
-    path = path.format(a=world.a, legacy=world.legacy, note=world.note)
+    path = path.format(a=world.a, legacy=world.legacy, note=world.note, pending=world.ids["pending"],
+                       other=world.ids["other"])
     if kw == "upload:developer":
         kw = upload("developer")
     elif kw == "upload:tto":
@@ -158,7 +162,8 @@ def test_every_api_route_is_in_the_table():
               for m in getattr(r, "methods", ()) if m != "HEAD"}
     tabled = {(m, p.split("?")[0].replace("{a}", "{case_ref}").replace("{legacy}", "{case_ref}")
                .replace("/P1", "/{doc}").replace("self_assessment.html", "{name}")
-               .replace("{note}", "{feedback_id}").replace("leak-sensor", "{name}")) for m, p, _, _ in TABLE}
+               .replace("{note}", "{feedback_id}").replace("leak-sensor", "{name}")
+               .replace("{pending}", "{user_id}").replace("{other}", "{user_id}")) for m, p, _, _ in TABLE}
     assert routes == tabled
 
 
@@ -258,3 +263,79 @@ def test_accounts_off_records_no_owner_and_no_audit(tmp_path, monkeypatch):
         assert c.delete(f"/api/cases/{r.json()['id']}").status_code == 204
     with sqlite3.connect(tmp_path / "data" / "trlens.db") as con:
         assert con.execute("SELECT COUNT(*) FROM audit_log").fetchone() == (0,)
+
+
+# ---------------------------------------------------------------- account administration
+
+def admin(world, method: str, path: str, **kw):
+    return world.call("admin", method, "/api/admin/users" + path, **kw)
+
+
+def test_admin_lists_accounts_without_passwords(world):
+    users = admin(world, "GET", "").json()["users"]
+    assert [u["display_name"] for u in users] == list(USERS)
+    assert all("password_hash" not in u for u in users)
+
+
+def test_approving_a_tto_request_takes_effect_at_once(world):
+    pending = world.ids["pending"]
+    assert world.call("pending", "GET", "/api/feedback").status_code == 403
+    r = admin(world, "PATCH", f"/{pending}", json={"action": "approve_tto"})
+    assert (r.json()["role"], r.json()["tto_status"]) == ("tto", "approved")
+    assert world.call("pending", "GET", "/api/feedback").status_code == 200       # same session, new role
+    assert world.call("pending", "GET", "/api/me").json()["user"]["role"] == "tto"
+
+
+def test_rejecting_takes_the_tto_role_back(world):
+    r = admin(world, "PATCH", f"/{world.ids['tto2']}", json={"action": "reject_tto"})
+    assert (r.json()["role"], r.json()["tto_status"]) == ("developer", "rejected")
+    assert world.call("tto2", "GET", f"/api/cases/{world.a}").status_code == 404
+
+
+def test_disabling_signs_out_and_enabling_lets_back_in(world):
+    other = world.ids["other"]
+    admin(world, "PATCH", f"/{other}", json={"action": "disable"})
+    assert world.call("other", "GET", "/api/me").status_code == 401
+    world.call("anon", "POST", "/api/auth/logout")
+    r = world.call("anon", "POST", "/api/auth/login", json={"email": "other@example.org", "password": PASSWORD})
+    assert r.status_code == 401
+    admin(world, "PATCH", f"/{other}", json={"action": "enable"})
+    r = world.call("anon", "POST", "/api/auth/login", json={"email": "other@example.org", "password": PASSWORD})
+    assert r.status_code == 200
+
+
+def test_temporary_password_replaces_the_old_one(world):
+    other = world.ids["other"]
+    temp = admin(world, "POST", f"/{other}/password").json()["password"]
+    assert len(temp) == 12
+    assert world.call("other", "GET", "/api/me").status_code == 401                # signed out everywhere
+    login = lambda pw: world.call("anon", "POST", "/api/auth/login", json={"email": "other@example.org", "password": pw})
+    assert login(PASSWORD).status_code == 401
+    assert login(temp).status_code == 200
+
+
+@pytest.mark.parametrize("target, action, code", [
+    ("admin", "disable", "SELF"), ("admin", "approve_tto", "ADMIN_ACCOUNT"), ("admin", "reject_tto", "ADMIN_ACCOUNT")])
+def test_admin_actions_that_are_refused(world, target, action, code):
+    r = admin(world, "PATCH", f"/{world.ids[target]}", json={"action": action})
+    assert r.status_code == 409 and r.json()["code"] == code
+
+
+def test_admin_action_input(world):
+    assert admin(world, "PATCH", f"/{world.ids['other']}", json={"action": "delete"}).status_code == 422
+    assert admin(world, "PATCH", "/u999", json={"action": "disable"}).status_code == 404
+    assert admin(world, "POST", "/u999/password").status_code == 404
+
+
+def test_admin_actions_are_audited(world):
+    other = world.ids["other"]
+    admin(world, "PATCH", f"/{other}", json={"action": "disable"})
+    admin(world, "POST", f"/{other}/password")
+    with sqlite3.connect(world.store) as con:
+        rows = con.execute("SELECT user_id, action, detail FROM audit_log WHERE action LIKE 'user.%' ORDER BY seq").fetchall()
+    who = world.ids["admin"]
+    assert rows == [(who, "user.disable", json.dumps({"user": other})), (who, "user.reset_password", json.dumps({"user": other}))]
+
+
+def test_settings_tell_the_screen_whether_sign_up_is_open(world):
+    assert world.call("anon", "GET", "/api/settings").json()["allow_signup"] is True

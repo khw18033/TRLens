@@ -22,7 +22,11 @@ const dynamic = {"rv.state.": ["none", "in_progress", "done"], "abs.": ["insuffi
   "tt.": ["component", "subsystem", "system", "technology"], "by.": ["developer", "tto", "sample"],
   "rv.v.": ["confirmed", "insufficient", "mismatch"], "rv.cs.": ["met", "not met", "insufficient evidence"], "rv.dec.": ["agree", "withhold"],
   "s.": ["met", "notmet", "insuff", "notassessed"], "gwe.net.": ["refused", "timeout", "unreachable"],
-  "warn.": ["noText", "notEnglish"]};
+  "warn.": ["noText", "notEnglish"],
+  // auth.js: account roles and TTO request states, error codes, and keys it picks from a list
+  "acct.role.": ["developer", "tto", "admin"], "adm.tto.": ["none", "pending", "approved", "rejected"],
+  "auth.err.": ["BAD_CREDENTIALS", "TOO_MANY_ATTEMPTS", "EMAIL_TAKEN", "SIGNUP_CLOSED", "INVALID_SIGNUP", "pwShort", "pwMatch", "network"],
+  "acct.": ["pending", "rejected"], "auth.": ["ended"], "adm.": ["approve", "reject", "revoke", "disable", "enable", "reset"]};
 for (const [p, vals] of Object.entries(dynamic)) vals.forEach(v => used.add(p + v));
 
 const vars = s => (String(s).match(/\{\w+\}/g) || []).sort().join();

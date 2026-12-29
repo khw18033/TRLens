@@ -23,6 +23,7 @@ import * as info from "./info.js";
 import * as role from "./role.js";
 import * as nav from "./nav.js";
 import * as tto from "./tto.js";
+import * as auth from "./auth.js";
 
 const store = {get: k => { try { return localStorage.getItem(k); } catch { return null; } },
                set: (k, v) => { try { localStorage.setItem(k, v); } catch {} }};
@@ -74,6 +75,8 @@ function setLang(l){
   document.querySelectorAll("[data-l]").forEach(el => { el.hidden = el.dataset.l !== l; });
   if (S.panelOpen) feedback.renderPanel();
   if ($("critDlg").open) criteria.renderCriteria();
+  // drawn on a language change only: a refresh of the list must not rebuild a menu being clicked
+  auth.renderAccount(); auth.renderAdmin(); auth.renderGate();
   queue.forceRender();
   render();
 }
@@ -85,10 +88,13 @@ function trackTopbar(){
   new ResizeObserver(set).observe(bar); set();
 }
 
+const bindLangStore = () =>
+  document.querySelectorAll("[data-lang]").forEach(b => b.addEventListener("click", () => store.set("trlens.lang", b.dataset.lang)));
+
 async function start(){
   trackTopbar();
   // role first (the TTO button must work whatever else fails); one module failing does not stop the others
-  [role, session, upload, queue, result, evidence, viewer, report, criteria, feedback, review, info, nav, tto].forEach(m => {
+  [role, auth, session, upload, queue, result, evidence, viewer, report, criteria, feedback, review, info, nav, tto].forEach(m => {
     try { m.init(); } catch (e) { console.error("init failed", e); }
   });
   role.renderRole();
@@ -114,11 +120,15 @@ async function start(){
     const s = await api.settings(); S.gw.url = s.gateway_url;
     // sample mode is chosen when the server is started (scripts/start_sample.sh), never switched here
     S.sampleMode = !!s.samples;
+    S.accounts = s.accounts === "server" ? "server" : "off"; S.allowSignup = !!s.allow_signup;
   } catch (e){ console.warn("GET /api/settings failed", e); }
+  // accounts "server": nothing else is loaded until signed in; the sign-in screen is shown instead
+  if (!(await auth.load())){ setLang(LANGS.includes(lang) ? lang : "en"); bindLangStore(); return; }
+  S.role = role.savedRole();
   document.body.dataset.src = S.sampleMode ? "sample" : "live";
   if (S.sampleMode){ try { S.samples = await api.samples(); } catch (e){ console.warn("GET /api/samples failed", e); } }
   setLang(LANGS.includes(lang) ? lang : "en");
-  document.querySelectorAll("[data-lang]").forEach(b => b.addEventListener("click", () => store.set("trlens.lang", b.dataset.lang)));
+  bindLangStore();
   await queue.refreshNow();
   if (!S.sampleMode) session.probe();
   rerender();
