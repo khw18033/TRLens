@@ -422,13 +422,16 @@ def insert_feedback(sent: dict, problems: list[str], now: str, new_id, author_id
         return "ok", _note(con.execute("SELECT * FROM feedback WHERE seq = ?", (cur.lastrowid,)).fetchone())
 
 
-def list_feedback(assessment_id: str | None) -> list[dict]:
+def list_feedback(assessment_id: str | None, author_id: str | None = None) -> list[dict]:
+    """The TTO notes, of one assessment and/or by one account (author_id; None: by anyone)."""
+    where, args = [], []
+    if assessment_id:
+        where.append("assessment_id = ?"); args.append(assessment_id)
+    if author_id:
+        where.append("author_id = ?"); args.append(author_id)
+    sql = "SELECT * FROM feedback" + (" WHERE " + " AND ".join(where) if where else "") + " ORDER BY seq"
     with tx() as con:
-        if assessment_id:
-            rows = con.execute("SELECT * FROM feedback WHERE assessment_id = ? ORDER BY seq", (assessment_id,))
-        else:
-            rows = con.execute("SELECT * FROM feedback ORDER BY seq")
-        return [_note(r) for r in rows]
+        return [_note(r) for r in con.execute(sql, args)]
 
 
 def feedback_author(feedback_id: str) -> tuple[bool, str | None]:
@@ -519,6 +522,16 @@ def audit(now: str, user_id: str | None, action: str, case_ref: str | None = Non
     with tx() as con:
         con.execute("INSERT INTO audit_log (at, user_id, action, case_ref, detail) VALUES (?, ?, ?, ?, ?)",
                     (now, user_id, action, case_ref, None if detail is None else json.dumps(detail, ensure_ascii=False)))
+
+
+def activity(user_id: str, limit: int) -> list[dict]:
+    """An account's own audit entries, newest first. case.view is left out: the list writes one per case
+    seen, which would hide what the account did."""
+    with tx() as con:
+        rows = con.execute("SELECT at, action, case_ref, detail FROM audit_log WHERE user_id = ? AND action != 'case.view'"
+                           " ORDER BY seq DESC LIMIT ?", (user_id, limit))
+        return [{"at": r["at"], "action": r["action"], "case_ref": r["case_ref"], "detail": _loads(r["detail"])}
+                for r in rows]
 
 
 def list_users() -> list[dict]:

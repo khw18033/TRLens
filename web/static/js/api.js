@@ -37,6 +37,7 @@ export const api = {
   adminUsers: async () => (await call("GET", "/api/admin/users")).users,
   adminAction: (id, action) => call("PATCH", `/api/admin/users/${enc(id)}`, JSON.stringify({action})),
   adminResetPassword: async id => (await call("POST", `/api/admin/users/${enc(id)}/password`)).password,
+  dashboard: () => call("GET", "/api/me/dashboard"),
   samples: async () => (await call("GET", "/api/samples")).samples,
   openSample: (name, role) => call("POST", `/api/samples/${enc(name)}`, JSON.stringify({uploaded_by: role})),
   listCases: async () => (await call("GET", "/api/cases")).cases,

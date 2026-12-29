@@ -413,6 +413,25 @@ try {
       assert(await ev(`document.querySelector('[data-eid="BENCH-E1"][data-v="confirmed"]').getAttribute("aria-pressed")`) === "true", "verdict kept");
       assert(/Evidence 2\/\d+/.test(await text("#ttoBar")) && /TRL 3/.test(await text("#ttoBar")) && /Review done/.test(await text("#ttoBar")), "bar: " + await text("#ttoBar"));
     });
+    await check("dashboard: the TTO's finished review is compared with the AI; a case opens on the page", async () => {
+      await open("?role=tto&lang=en");
+      await click("#dashBtn");
+      await until(`/TTO review dashboard/.test(document.getElementById("dash").innerText) && document.querySelector("#dash .dash-sec")`, 10000, "TTO dashboard");
+      assert(!(await ev(`document.getElementById("stepUpload").offsetParent`)), "the page is still shown under the dashboard");
+      const d = await api("GET", "/api/me/dashboard");
+      assert(d.reviewer.comparison.counts.ai_higher >= 1, "AI 4 against TTO 3 not counted: " + JSON.stringify(d.reviewer.comparison));
+      assert(/AI higher/.test(await text("#dash")) && /counts only/.test(await text("#dash")), "comparison not shown: " + await text("#dash"));
+      await click(`#dash [data-open="${liveId}"]`);
+      await until(`!document.body.dataset.view && document.getElementById("dash").hidden`, 5000, "dashboard closed");
+      assert(await ev(`(async () => (await import("/static/js/state.js")).S.activeId)()`) === liveId, "the case did not open");
+      await open("?role=developer&lang=en");
+      await click("#dashBtn");
+      await until(`/My dashboard/.test(document.getElementById("dash").innerText) && document.querySelector("#dash .dash-cards")`, 10000, "developer dashboard");
+      assert(/Evidence that is missing/.test(await text("#dash")) && /SITE|site/i.test(await text("#dash")), "missing evidence not shown");
+      assert(!(await ev(`!!document.querySelector("#dash .dash-act")`)), "activity shown without accounts");
+      await click("#dashBack");
+      await open("?role=tto&lang=en");     // the checks below go on from the TTO screen
+    });
   }
 
   if ((!ONLY || ONLY.has("review") || ONLY.has("reports")) && liveId){
@@ -593,6 +612,14 @@ try {
       // the TTO screen lists the cases as table rows, with the name of the account that uploaded them
       await until(`document.querySelectorAll("#queue .qrow").length >= 1 && /Dev One/.test(document.getElementById("queue").innerText)`,
         10000, "the TTO sees the developer's case");
+    });
+    await check("accounts: the TTO's dashboard lists the others' cases and its own activity", async () => {
+      await click("#dashBtn");
+      await until(`/TTO review dashboard/.test(document.getElementById("dash").innerText) && document.querySelector("#dash .dash-act")`, 10000, "TTO dashboard");
+      assert(/Signed in/.test(await text("#dash")), "activity does not show the sign-in");
+      const d = await ev(`fetch("/api/me/dashboard").then(r => r.json())`);
+      assert(d.cases.length === 0 && d.reviewer, "the TTO part is missing or the TTO owns cases: " + JSON.stringify(d.summary));
+      await click("#dashBack");
     });
     await check("accounts: when the session ends, the next request returns to the sign-in screen with a note", async () => {
       await send("Network.clearBrowserCookies");

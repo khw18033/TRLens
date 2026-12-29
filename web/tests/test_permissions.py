@@ -107,6 +107,7 @@ def upload(role: str) -> dict:
 # {a}: case A (owner's), {legacy}: case L (no owner), {note}: tto's note, {pending}/{other}: those accounts.
 TABLE = [
     ("GET", "/api/me", {}, (401, 200, 200, 200, 200, 200, 200)),
+    ("GET", "/api/me/dashboard", {}, (401, 200, 200, 200, 200, 200, 200)),
     ("GET", "/api/samples", {}, (401, 404, 404, 404, 404, 404, 404)),          # no sample mode with accounts
     ("POST", "/api/samples/leak-sensor", {"json": {}}, (401, 404, 404, 404, 404, 404, 404)),
     ("GET", "/api/cases", {}, (401, 200, 200, 200, 200, 200, 200)),
@@ -355,3 +356,39 @@ def test_case_list_audits_the_cases_of_others_once(world):
     world.call("owner", "GET", "/api/cases")                  # its own case: not logged
     tto = world.ids["tto"]
     assert audit(world)[before:] == [(tto, "case.view", world.a), (tto, "case.view", world.legacy)]
+
+
+# ---------------------------------------------------------------- dashboard (design 8)
+
+def test_dashboard_shows_each_account_its_own_part(world):
+    own = world.call("owner", "GET", "/api/me/dashboard").json()
+    assert [c["id"] for c in own["cases"]] == [world.a] and own["reviewer"] is None
+    assert own["summary"]["total"] == 1 and own["missing_evidence"][0]["criterion_id"] == "SITE"
+    assert [a["action"] for a in own["activity"]] == ["report.create", "login"]
+    other = world.call("other", "GET", "/api/me/dashboard").json()
+    assert other["cases"] == [] and other["reviewer"] is None
+    assert [a["action"] for a in other["activity"]] == ["login"]
+    assert world.call("pending", "GET", "/api/me/dashboard").json()["reviewer"] is None
+    tto = world.call("tto", "GET", "/api/me/dashboard").json()
+    assert tto["cases"] == []          # uploaded none: the TTO part holds the others' cases
+    assert {c["id"] for c in tto["reviewer"]["to_review"]} == {world.a, world.legacy}
+    assert [c["id"] for c in tto["reviewer"]["reviewed"]] == [world.a]
+    assert tto["reviewer"]["feedback_count"] == 1
+    assert [a["action"] for a in tto["activity"]] == ["feedback.create", "login"]     # case.view is left out
+    tto2 = world.call("tto2", "GET", "/api/me/dashboard").json()
+    assert tto2["reviewer"]["reviewed"] == [] and tto2["reviewer"]["feedback_count"] == 0
+
+
+def test_dashboard_audits_the_cases_of_others_it_shows(world):
+    world.call("tto2", "GET", "/api/me/dashboard")
+    world.call("tto2", "GET", "/api/me/dashboard")
+    with sqlite3.connect(world.store) as con:
+        rows = con.execute("SELECT case_ref FROM audit_log WHERE user_id = ? AND action = 'case.view'",
+                           (world.ids["tto2"],)).fetchall()
+    assert sorted(r[0] for r in rows) == sorted([world.a, world.legacy])
+
+
+def test_feedback_export_mine_gives_only_the_notes_of_the_account(world):
+    assert world.call("tto", "GET", "/api/feedback/export?format=json&mine=1").json()[0]["feedback_id"] == world.note
+    assert world.call("tto2", "GET", "/api/feedback/export?format=json&mine=1").json() == []
+    assert len(world.call("tto2", "GET", "/api/feedback/export?format=json").json()) == 1

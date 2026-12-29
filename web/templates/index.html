@@ -21,6 +21,11 @@
     </div>
     <span class="mode"><span class="databadge sample" id="dataBadge" hidden></span> <span id="modeName"></span></span>
     <div class="spacer"></div>
+    <!-- F3 dashboard: shown in place of the page (dashboard.js) -->
+    <button type="button" class="tbtn dashbtn" id="dashBtn" aria-pressed="false" aria-controls="dash">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>
+      <span class="lb" data-i18n="dash.btn">Dashboard</span>
+    </button>
     <button type="button" class="toplink" data-dlg="aboutDlg" data-i18n="nav.about">About</button>
     <button type="button" class="toplink" data-dlg="licDlg" data-i18n="nav.licenses">Licenses</button>
     <button type="button" class="tbtn" id="notesBtn" disabled>
@@ -116,6 +121,7 @@
 
 <div class="page">
 <main>
+  <section class="dash" id="dash" aria-label="Dashboard" data-i18n-aria="dash.btn" hidden></section>
   <!-- ======================= TITLE ======================= -->
   <section class="hero">
     <h1 data-i18n="hero.title">Technology Readiness Level Assessment</h1>

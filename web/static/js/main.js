@@ -24,6 +24,7 @@ import * as role from "./role.js";
 import * as nav from "./nav.js";
 import * as tto from "./tto.js";
 import * as auth from "./auth.js";
+import * as dash from "./dashboard.js";
 
 const store = {get: k => { try { return localStorage.getItem(k); } catch { return null; } },
                set: (k, v) => { try { localStorage.setItem(k, v); } catch {} }};
@@ -62,6 +63,7 @@ function render(){
   if (inFlight(c)) prewarm(c);
   if (c && isFinal(c) && c.result){ reports.autoSelf(c); if (S.role === "tto") reports.loadList(c); }
   nav.renderNav();
+  dash.onRender();
 }
 
 function setLang(l){
@@ -76,7 +78,7 @@ function setLang(l){
   if (S.panelOpen) feedback.renderPanel();
   if ($("critDlg").open) criteria.renderCriteria();
   // drawn on a language change only: a refresh of the list must not rebuild a menu being clicked
-  auth.renderAccount(); auth.renderAdmin(); auth.renderGate();
+  auth.renderAccount(); auth.renderAdmin(); auth.renderGate(); dash.renderDash();
   queue.forceRender();
   render();
 }
@@ -94,7 +96,7 @@ const bindLangStore = () =>
 async function start(){
   trackTopbar();
   // role first (the TTO button must work whatever else fails); one module failing does not stop the others
-  [role, auth, session, upload, queue, result, evidence, viewer, report, criteria, feedback, review, info, nav, tto].forEach(m => {
+  [role, auth, session, upload, queue, result, evidence, viewer, report, criteria, feedback, review, info, nav, tto, dash].forEach(m => {
     try { m.init(); } catch (e) { console.error("init failed", e); }
   });
   role.renderRole();

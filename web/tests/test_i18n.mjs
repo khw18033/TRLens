@@ -26,8 +26,15 @@ const dynamic = {"rv.state.": ["none", "in_progress", "done"], "abs.": ["insuffi
   // auth.js: account roles and TTO request states, error codes, and keys it picks from a list
   "acct.role.": ["developer", "tto", "admin"], "adm.tto.": ["none", "pending", "approved", "rejected"],
   "auth.err.": ["BAD_CREDENTIALS", "TOO_MANY_ATTEMPTS", "EMAIL_TAKEN", "SIGNUP_CLOSED", "INVALID_SIGNUP", "pwShort", "pwMatch", "network"],
-  "acct.": ["pending", "rejected"], "auth.": ["ended"], "adm.": ["approve", "reject", "revoke", "disable", "enable", "reset"]};
+  "acct.": ["pending", "rejected"], "auth.": ["ended"], "adm.": ["approve", "reject", "revoke", "disable", "enable", "reset"],
+  // dashboard.js: status groups, comparison kinds, keys it picks from a list (its ACTIONS are added below)
+  "dash.g.": ["in_progress", "completed", "abstained", "failed"], "dash.cmp.": ["same", "ai_higher", "ai_lower", "withheld"],
+  "dash.": ["title", "titleTto", "sub", "subSample", "noCases", "nothingToReview", "noReviews", "compareFew", "compareSub",
+            "all", "sort.new", "sort.old", "sort.trl"]};
+const { ACTIONS } = await import(pathToFileURL(join(js, "dashboard.js"))).catch(() => ({ACTIONS: null}));
 for (const [p, vals] of Object.entries(dynamic)) vals.forEach(v => used.add(p + v));
+if (!ACTIONS){ console.log("dashboard.js could not be read for its ACTIONS"); process.exit(1); }
+ACTIONS.forEach(a => used.add("dash.act." + a));
 
 const vars = s => (String(s).match(/\{\w+\}/g) || []).sort().join();
 let bad = 0;

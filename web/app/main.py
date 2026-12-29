@@ -33,7 +33,7 @@ from fastapi.templating import Jinja2Templates
 
 import urllib.request
 
-from . import accounts, checks, db, feedback, reports
+from . import accounts, checks, dashboard, db, feedback, reports
 from .accounts import AuthError, User
 from .assess import Sender, fetch_config
 from .models import WEB_DIR, load_config
@@ -506,6 +506,21 @@ async def list_cases(user: User = Depends(accounts.require_user)) -> JSONRespons
     return JSONResponse({"cases": cases})
 
 
+@app.get("/api/me/dashboard")
+async def my_dashboard(request: Request, user: User = Depends(accounts.require_user)) -> JSONResponse:
+    """F3 (design 8): counts over the cases this user may see; in sample mode the samples, else the live
+    cases, as the screen's list. Another account's case shown is audited as viewed, as in the list."""
+    sample = request.app.state.cfg.samples
+    cases = [c for c in db.list_cases() if accounts.can_view(user, c) and bool(c["sample"]) == sample]
+    out = dashboard.build(user, cases, [] if user.local else db.activity(user.id, dashboard.ACTIVITY),
+                          len(db.list_feedback(None, None if user.local else user.id)) if user.is_tto else 0)
+    if not user.local and out["reviewer"]:
+        for c in out["reviewer"]["to_review"] + out["reviewer"]["reviewed"]:
+            if VIEWS.due(user.id, c["id"]):
+                audit(user, "case.view", c["id"])
+    return JSONResponse(out)
+
+
 @app.get("/api/cases/{case_ref}")
 async def get_case(case_ref: str, user: User = Depends(accounts.require_user)) -> JSONResponse:
     c = visible_case(user, case_ref)
@@ -919,10 +934,14 @@ async def list_feedback(assessment_id: str | None = None, user: User = Depends(a
 
 @app.get("/api/feedback/export")
 async def export_feedback(fmt: str = Query("json", alias="format"), assessment_id: str | None = None,
-                          user: User = Depends(accounts.require_tto)) -> Response:
+                          mine: bool = False, user: User = Depends(accounts.require_tto)) -> Response:
+    """mine=1: only the notes this account wrote (accounts off: every note, all are the one person's)."""
     if fmt not in ("json", "csv"):
         return error(422, "INVALID_FEEDBACK", "format: json or csv")
     notes = visible_notes(user, assessment_id)
+    if mine and not user.local:
+        ids = {m["feedback_id"] for m in db.list_feedback(assessment_id, user.id)}
+        notes = [n for n in notes if n["feedback_id"] in ids]
     if fmt == "csv":
         body, media = feedback.export_csv(notes), "text/csv; charset=utf-8"
     else:

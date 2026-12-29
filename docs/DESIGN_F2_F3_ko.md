@@ -172,6 +172,7 @@ CREATE INDEX audit_case ON audit_log (case_ref, seq);
 | `GET /api/settings`, `/api/gateway` | ○ (`accounts` 값 포함, 화면이 로그인 여부를 판단) | ○ | ○ | ○ |
 | `POST /api/auth/signup`, `/api/auth/login` | ○ | | | |
 | `POST /api/auth/logout`, `GET /api/me` | | ○ | ○ | ○ |
+| `GET /api/me/dashboard` (F3) | | ○ (본인 건) | ○ (본인 건 + 검토 영역) | ○ |
 | `GET /api/samples`, `POST /api/samples/{name}` | ✕ (401) | server 모드에서는 샘플 모드가 꺼져 있어 404 | 〃 | 〃 |
 | `GET /api/cases` | | 볼 수 있는 건만 | 볼 수 있는 건만 | 전부 |
 | `POST /api/cases` | | ○ (소유자=본인, `uploaded_by=tto`는 ✕) | ○ | ○ |
@@ -183,7 +184,7 @@ CREATE INDEX audit_case ON audit_log (case_ref, seq);
 | `POST /api/cases/{id}/reports` (`kind=self`) | | `can_view` | `can_view` | ○ |
 | `POST /api/cases/{id}/reports` (`kind=reviewed`) | | ✕ | `can_view` | ○ |
 | `GET /api/cases/{id}/reports[/{name}]` | | `can_view` | `can_view` | ○ |
-| `GET /api/feedback`, `/api/feedback/export` | | ✕ | 본인이 볼 수 있는 건의 피드백 | 전부 |
+| `GET /api/feedback`, `/api/feedback/export` | | ✕ | 본인이 볼 수 있는 건의 피드백 (`mine=1`: 본인이 쓴 것만) | 전부 |
 | `POST /api/feedback` | | ✕ | 대상 건이 `can_view` | ○ |
 | `PATCH`·`DELETE /api/feedback/{id}` | | ✕ | 본인이 쓴 것 | ○ |
 | `GET/PATCH /api/admin/users...` (새로 추가) | | ✕ | ✕ | ○ |
@@ -207,7 +208,9 @@ CREATE INDEX audit_case ON audit_log (case_ref, seq);
 기록합니다 (본인 건은 기록하지 않음).
 
 TTO 목록과 보고서의 "올린 사람"에는 계정 이름(`owner_name`)을 함께 보여 줘서, F4 전까지 TTO가 모든 건을 보는 동안
-누구의 건인지 드러나게 합니다.
+누구의 건인지 드러나게 합니다. 대시보드(`GET /api/me/dashboard`)도 검토 영역에 다른 계정의 건을 보여 주므로 같은
+규칙으로 기록합니다. 대시보드의 "최근 활동"은 이 로그에서 본인 것을 읽되, 열람(`case.view`)은 건마다 쌓여 다른
+기록을 가리므로 빼고 보여 줍니다.
 
 ## 6. 화면 변경 (F2)
 
@@ -271,8 +274,16 @@ GET /api/feedback/export?mine=1
 
 - 계산은 서버에서 합니다. 평가 건 전체 JSON을 화면으로 보내 화면에서 세는 것보다 가볍고, 권한 규칙
   (`can_view`)을 한 곳에서 지킬 수 있습니다.
-- `off` 모드에서도 대시보드를 열 수 있게 할지 **[결정 필요]**. 기본안은 **열 수 있음**(모든 평가 건 기준, 활동
-  기록 없음)입니다. 이렇게 하면 데모에서도 대시보드를 보여 줄 수 있습니다.
+- `off` 모드에서도 대시보드를 엽니다 (**결정됨**, 11절 7번): 모든 평가 건 기준이고 활동 기록은 없습니다. 이렇게
+  하면 데모에서도 대시보드를 보여 줄 수 있습니다. 샘플 모드에서는 화면 목록과 같이 샘플 건만 셉니다.
+- 구현(6단계):
+  - 계산은 `web/app/dashboard.py`. "내 평가 건"(요약 카드, 표, 부족한 근거)은 계정이 올린 건(`owner_id`)만,
+    검토 영역(8.3)은 볼 수 있는 모든 건으로 계산합니다. 검토 영역은 TTO 기능이 있는 계정(승인된 TTO, 관리자)과
+    `off` 모드에만 있습니다.
+  - `off` 모드에는 `reviewer_id`가 없으므로 "내 검토"는 검토를 시작한 모든 건입니다.
+  - 화면은 상단의 **대시보드** 버튼으로 페이지 대신 열립니다 (`web/static/js/dashboard.js`). 개발자 화면에서는
+    8.2, TTO 화면에서는 8.3을 보여 주고, 표의 평가 건 제목을 누르면 그 건이 평가 화면에 열립니다.
+  - AI TRL과 전문가 TRL은 보고서와 같은 색(AI 남색, TTO 초록)의 다른 열에 두고, AI 결과는 바꾸지 않습니다.
 - 원칙(로드맵 F3): AI 결과와 사람의 입력은 대시보드에서도 열과 색으로 구분하고, AI 결과는 바뀌지 않습니다.
 
 ## 9. 테스트 계획
@@ -311,4 +322,4 @@ GET /api/feedback/export?mine=1
 | 4 | TTO 승인 주체 (5.1절) | 관리자 수동 승인만, 도메인 자동 승인은 나중에 |
 | 5 | F4 전까지 TTO가 모든 건을 볼 수 있게 할지 (5.2절) | **결정됨:** 임시 허용 (화면 표시는 5단계) |
 | 6 | 개발자가 자기 건의 TTO 피드백을 읽을 수 있는지 (5.3절) | F4에서 설계, 이번에는 막음 |
-| 7 | `off` 모드에서 대시보드 제공 (8.4절) | 제공 |
+| 7 | `off` 모드에서 대시보드 제공 (8.4절) | **결정됨:** 제공 (6단계) |

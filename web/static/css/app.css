@@ -735,3 +735,48 @@ dialog.admin-dlg{width:min(980px,100vw - 24px)}
 .adm-acts .btn.danger{color:var(--bad-ink)}
 .adm-temp td{background:#fff8e1}
 .adm-temp code{font-family:var(--mono);font-size:15px;padding:2px 6px;background:#fff;border:1px solid var(--line-2);border-radius:6px;user-select:all}
+
+/* ---- F3 dashboard (dashboard.js): shown in place of the page; AI and TTO kept in their colours (.tag.ai/.tag.tto) */
+body[data-view="dash"] main > :not(#dash),body[data-view="dash"] .toc,body[data-view="dash"] .toc-fab,
+body[data-view="dash"] .fbbar,body[data-view="dash"] .ttobar,body[data-view="dash"] footer,body[data-auth="out"] #dashBtn{display:none!important}
+.dashbtn[aria-pressed="true"]{background:rgba(255,255,255,.18);border-color:#fff}
+.dash{padding-top:16px}
+.dash-top{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-start;justify-content:space-between;margin-bottom:16px}
+.dash-top h2{margin:0 0 4px}
+.dash-btns{display:flex;gap:8px}
+.dash-key{display:inline-flex;gap:6px;align-items:center;margin-left:6px}
+.dash-key i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-left:6px}
+.dash-key i.ai,.dash-t .ai{background:#eef0ff;color:#3a3f9e}
+.dash-key i.tto,.dash-t .tto{background:#e6f6ef;color:#0b6b43}
+.dash-key i.ai{border:1px solid #cfd3ff}.dash-key i.tto{border:1px solid #b6e3cc}
+.dash-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px;margin-bottom:16px}
+.dash-card{background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--line-2);border-radius:var(--radius);padding:12px 14px;display:flex;flex-direction:column;gap:2px}
+.dash-card b{font-size:26px;line-height:1.2}
+.dash-card span{color:var(--ink-2);font-size:var(--fs-min)}
+.dash-card.in_progress{border-left-color:var(--warn)}.dash-card.completed{border-left-color:var(--met)}
+.dash-card.abstained{border-left-color:var(--gray)}.dash-card.failed{border-left-color:var(--bad)}.dash-card.tto{border-left-color:#0b6b43}
+.dash-sec{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:16px 18px;margin-bottom:16px}
+.dash-sec h3{margin:0 0 10px;font-size:18px}
+.dash-h{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-bottom:10px}
+.dash-h h3{margin:0;margin-right:auto}
+.dash-h select{border:1px solid var(--line-2);border-radius:8px;padding:5px 8px;font-size:var(--fs-min);background:#fff}
+.dash-tw{overflow-x:auto}
+.dash-t{width:100%;border-collapse:collapse;font-size:var(--fs-min)}
+.dash-t th,.dash-t td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+.dash-t th{color:var(--ink-2);font-weight:600;white-space:nowrap}
+.dash-t td.ai,.dash-t td.tto{white-space:nowrap;font-weight:600}
+.dash-open{background:none;border:0;padding:0;color:var(--brand);font:inherit;text-align:left;cursor:pointer;text-decoration:underline}
+.dash-g{display:inline-block;border-radius:99px;padding:1px 9px;font-size:var(--fs-min);white-space:nowrap;background:var(--gray-soft);color:var(--gray)}
+.dash-g.in_progress{background:var(--warn-soft);color:var(--warn-ink)}.dash-g.completed{background:var(--met-soft);color:var(--met-ink)}
+.dash-g.failed{background:var(--bad-soft);color:var(--bad-ink)}
+.dash-miss,.dash-act{list-style:none;margin:0;padding:0}
+.dash-miss li{border-top:1px solid var(--line);padding:10px 0}
+.dash-miss li:first-child{border-top:0}
+.dash-miss p{margin:4px 0 0}
+.dash-mh{display:flex;flex-wrap:wrap;gap:8px;align-items:baseline}
+.dash-n{margin-left:auto;font-weight:600;color:var(--bad-ink)}
+.ai-text{color:#3a3f9e}
+.dash-act li{padding:6px 0;border-top:1px solid var(--line)}
+.dash-act li:first-child{border-top:0}
+.dash-diff{max-width:420px}
+.dash-bar{display:inline-block;height:10px;min-width:4px;background:#0b6b43;border-radius:3px;vertical-align:middle;max-width:200px}
