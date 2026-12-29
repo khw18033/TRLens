@@ -339,3 +339,19 @@ def test_admin_actions_are_audited(world):
 
 def test_settings_tell_the_screen_whether_sign_up_is_open(world):
     assert world.call("anon", "GET", "/api/settings").json()["allow_signup"] is True
+
+
+def test_case_carries_the_name_of_who_uploaded_it(world):
+    a = world.call("tto", "GET", f"/api/cases/{world.a}").json()
+    legacy = world.call("tto", "GET", f"/api/cases/{world.legacy}").json()
+    assert (a["owner_id"], a["owner_name"]) == (world.ids["owner"], "owner")
+    assert (legacy["owner_id"], legacy["owner_name"]) == (None, None)
+
+
+def test_case_list_audits_the_cases_of_others_once(world):
+    before = len(audit(world))
+    world.call("tto", "GET", "/api/cases")
+    world.call("tto", "GET", "/api/cases")                    # the screen refreshes the list: not logged again
+    world.call("owner", "GET", "/api/cases")                  # its own case: not logged
+    tto = world.ids["tto"]
+    assert audit(world)[before:] == [(tto, "case.view", world.a), (tto, "case.view", world.legacy)]

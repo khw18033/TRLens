@@ -17,7 +17,7 @@ function toUi(a){
   if (!ui.open) ui.open = new Set();
   const jobDocs = a.job?.documents || [];
   return {
-    id: a.id, title: a.title, uploaded_by: a.uploaded_by, sample: a.sample, created: a.created_at, updated: a.updated_at,
+    id: a.id, title: a.title, uploaded_by: a.uploaded_by, owner_name: a.owner_name, sample: a.sample, created: a.created_at, updated: a.updated_at,
     status: a.status, job_id: a.job_id, assessment_id: a.job_id, job_location: a.job_location,
     idempotency_key: a.idempotency_key, linkError: a.link_error, resultHash: a.result_hash, job: a.job,
     review: a.review, review_state: a.review_state, reviewed_at: a.reviewed_at,
@@ -122,7 +122,8 @@ export function renderQueue(){
       <th>${t("q.col.case")}</th><th>${t("q.col.by")}</th><th>${t("q.col.ai")}</th><th>${t("q.col.review")}</th><th>${t("q.col.tto")}</th><th></th></tr></thead><tbody>
       ${rows.map(c => `<tr class="qrow" data-id="${esc(c.id)}" tabindex="0" role="button" aria-current="${c.id === S.activeId}">
         <td><b>${esc(c.title)}</b> ${sampleTag(c)}<br><small class="muted">${fmtDate(c.created)} | ${t("q.docs", {n: c.docs.length, p: casePages(c)})}</small></td>
-        <td>${c.sample ? t("by.sample") : t("by." + c.uploaded_by)}</td><td>${statusChip(c)}</td><td>${reviewChip(c)}</td><td>${esc(ttoDecision(c))}</td>
+        <td>${c.sample ? t("by.sample") : c.owner_name ? `${esc(c.owner_name)}<br><small class="muted">${t("by." + c.uploaded_by)}</small>`
+          : t("by." + c.uploaded_by)}</td><td>${statusChip(c)}</td><td>${reviewChip(c)}</td><td>${esc(ttoDecision(c))}</td>
         <td><button type="button" class="qx" data-rm="${esc(c.id)}" aria-label="${t("q.remove")}" title="${t("q.remove")}">✕</button></td></tr>`).join("")}
       </tbody></table></li>`
     : `<li class="muted small">${t("q.emptyTto")}</li>`;

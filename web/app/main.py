@@ -496,8 +496,14 @@ def pdf_dir(request: Request, case_ref: str) -> Path:
 
 @app.get("/api/cases")
 async def list_cases(user: User = Depends(accounts.require_user)) -> JSONResponse:
-    """The cases this user may see (accounts off: all)."""
-    return JSONResponse({"cases": [c for c in db.list_cases() if accounts.can_view(user, c)]})
+    """The cases this user may see (accounts off: all). The list carries every case's result, so the screen
+    reads cases here, not one by one: another account's case in it is audited as viewed (design 5.4)."""
+    cases = [c for c in db.list_cases() if accounts.can_view(user, c)]
+    if not user.local:
+        for c in cases:
+            if c["owner_id"] != user.id and VIEWS.due(user.id, c["id"]):
+                audit(user, "case.view", c["id"])
+    return JSONResponse({"cases": cases})
 
 
 @app.get("/api/cases/{case_ref}")

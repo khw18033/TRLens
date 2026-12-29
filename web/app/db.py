@@ -229,6 +229,14 @@ def _documents(con: sqlite3.Connection, case_ref: str) -> list[dict]:
              "available": r["source"] != "missing"} for r in rows]
 
 
+def _user_name(con: sqlite3.Connection, user_id: str | None) -> str | None:
+    """The display name of an account, shown as who uploaded a case (None while accounts are off)."""
+    if user_id is None:
+        return None
+    u = con.execute("SELECT display_name FROM users WHERE id = ?", (user_id,)).fetchone()
+    return u["display_name"] if u else None
+
+
 def to_case(con: sqlite3.Connection, r: sqlite3.Row) -> dict:
     return {
         "id": r["id"], "title": r["title"], "uploaded_by": r["uploaded_by"], "sample": r["sample"],
@@ -236,7 +244,7 @@ def to_case(con: sqlite3.Connection, r: sqlite3.Row) -> dict:
         "idempotency_key": r["idempotency_key"], "job_location": r["job_location"], "job_id": r["job_id"],
         "job": _loads(r["job"]), "result_hash": r["result_hash"], "link_error": _loads(r["link_error"]),
         "review": _loads(r["review"]), "review_state": r["review_state"], "reviewed_at": r["reviewed_at"],
-        "owner_id": r["owner_id"], "reviewer_id": r["reviewer_id"],
+        "owner_id": r["owner_id"], "owner_name": _user_name(con, r["owner_id"]), "reviewer_id": r["reviewer_id"],
         "documents": _documents(con, r["id"]),
     }
 

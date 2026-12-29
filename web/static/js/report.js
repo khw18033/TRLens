@@ -116,7 +116,7 @@ export function reportHTML(c, forPrint, sel = null, kind = null){
       <b>${t("rep.docs")}</b><span>${c.docs.map(d => `${esc(d.document_id)} | ${esc(d.title || d.name)}${d.pages ? " (" + t("q.pages", {p: d.pages}) + ")" : ""}${d.sha256 ? ` <span class="mono">${esc(d.sha256.slice(0, 12))}…</span>` : ""}`).join("<br>")}</span>
       ${r.target ? `<b>${t("rep.target")}</b><span>${esc(r.target.description)} | ${t("tt." + r.target.type)} | <span class="mono">${esc(r.target.target_id)}</span></span>` : ""}
       <b>${t("rep.source")}</b><span>${t("rep.sourceV", {s: esc(r.service_version || "-"), sc: esc(r.schema_version || "-"), cl: esc(r.checklist_version || "-")})}</span>
-      <b>${t("rep.uploaded")}</b><span>${c.sample ? t("by.sample") : t("by." + c.uploaded_by)} | ${esc((c.created || "").replace("T", " ").replace("Z", " UTC"))}</span>
+      <b>${t("rep.uploaded")}</b><span>${c.sample ? t("by.sample") : (c.owner_name ? esc(c.owner_name) + " | " : "") + t("by." + c.uploaded_by)} | ${esc((c.created || "").replace("T", " ").replace("Z", " UTC"))}</span>
       <b>${t("rep.date")}</b><span>${now}</span></div>
     ${kind === "reviewed" ? comparisonSection(c) : ""}
     <h2>${t("rep.aiTitle")} <span class="tag ai">${t("tag.ai")}</span></h2>

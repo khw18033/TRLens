@@ -590,8 +590,8 @@ try {
       await until(`document.body.dataset.role === "tto"`, 5000, "TTO screen");
       assert(!(await ev(`document.getElementById("pinDlg").open`)), "the PIN was asked with accounts");
       await ev(`(() => { const b = document.getElementById("qToggle"); if (b && b.getAttribute("aria-expanded") !== "true") b.click(); return true; })()`);
-      // the TTO screen lists the cases as table rows, with who uploaded them
-      await until(`document.querySelectorAll("#queue .qrow").length >= 1 && /Developer/.test(document.getElementById("queue").innerText)`,
+      // the TTO screen lists the cases as table rows, with the name of the account that uploaded them
+      await until(`document.querySelectorAll("#queue .qrow").length >= 1 && /Dev One/.test(document.getElementById("queue").innerText)`,
         10000, "the TTO sees the developer's case");
     });
     await check("accounts: when the session ends, the next request returns to the sign-in screen with a note", async () => {
